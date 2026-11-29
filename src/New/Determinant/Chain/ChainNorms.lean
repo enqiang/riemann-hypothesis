@@ -107,11 +107,8 @@ lemma negCount_gridSigns_add_lt {P : Parameters} (D : Data P) (z : Bool) {i n : 
     have h_size := D.r_add_six_le_t
     have h_flag := z.toNat_le
     omega
-  rw [card_gridIndex, zero_mul, add_zero]
-  calc
-    _ ≤ (D.r + z.toNat) + (D.r + z.toNat) := Nat.add_le_add (h_neg i) (h_neg (i + 1))
-    _ < (D.r + z.toNat) + (D.t - z.toNat) := Nat.add_lt_add_left h_block _
-    _ ≤ _ := Nat.add_le_add_left (Nat.le_mul_of_pos_left _ (Nat.succ_pos n)) _
+  rw [card_gridIndex]
+  nlinarith [h_neg i, h_neg (i + 1)]
 
 /-- The ranks along a row of the triangle form an arithmetic progression. -/
 lemma card_gridIndex_add_card_gridIndex {P : Parameters} (D : Data P) (z : Bool) (n : ℕ) :
