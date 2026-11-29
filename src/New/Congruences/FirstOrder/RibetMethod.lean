@@ -39,43 +39,6 @@ variable {O Y σ G L R N Λ : Type*} [CommRing O] [Fintype σ] [DecidableEq σ] 
   [Algebra O L] [CommRing R] [Algebra R L]
   {S : Subalgebra R (Y → L)} [Fintype N] [DecidableEq N] [Ring Λ] [Algebra R Λ]
 
-private lemma algHom_map_zero {A B C : Type*} [CommSemiring A] [Semiring B] [Semiring C]
-    [Algebra A B] [Algebra A C] (f : B →ₐ[A] C) : f 0 = 0 := f.map_zero'
-
-private lemma algHom_map_add {A B C : Type*} [CommSemiring A] [Semiring B] [Semiring C]
-    [Algebra A B] [Algebra A C] (f : B →ₐ[A] C) (x y : B) : f (x + y) = f x + f y := f.map_add' x y
-
-private lemma algHom_map_neg {A B C : Type*} [CommSemiring A] [Ring B] [Ring C]
-    [Algebra A B] [Algebra A C] (f : B →ₐ[A] C) (x : B) : f (-x) = -f x :=
-  eq_neg_of_add_eq_zero_left (by rw [← algHom_map_add, neg_add_cancel, algHom_map_zero])
-
-private lemma algHom_map_mul {A B C : Type*} [CommSemiring A] [Semiring B] [Semiring C]
-    [Algebra A B] [Algebra A C] (f : B →ₐ[A] C) (x y : B) : f (x * y) = f x * f y := f.map_mul' x y
-
-private lemma algHom_map_smul {A B C : Type*} [CommSemiring A] [Semiring B] [Semiring C]
-    [Algebra A B] [Algebra A C] (f : B →ₐ[A] C) (r : A) (x : B) : f (r • x) = r • f x := by
-  rw [Algebra.smul_def, Algebra.smul_def, algHom_map_mul, f.commutes]
-
-private lemma ringHom_map_zero {A B : Type*} [Semiring A] [Semiring B] (f : A →+* B) :
-    f 0 = 0 := f.map_zero'
-
-private lemma ringHom_map_add {A B : Type*} [Semiring A] [Semiring B] (f : A →+* B) (x y : A) :
-    f (x + y) = f x + f y := f.map_add' x y
-
-private lemma ringHom_map_mul {A B : Type*} [Semiring A] [Semiring B] (f : A →+* B) (x y : A) :
-    f (x * y) = f x * f y := f.map_mul' x y
-
-private lemma ringHom_map_sub {A B : Type*} [Ring A] [Ring B] (f : A →+* B) (x y : A) :
-    f (x - y) = f x - f y :=
-  eq_sub_of_add_eq (by rw [← ringHom_map_add, sub_add_cancel])
-
-/-- The `R`-algebra isomorphism from `N × N` matrices whose entries are `σ × σ` matrices over `L`
-onto `(N × σ) × (N × σ)` matrices over `L`, flattening blocks. -/
-def blockFlattenAlgEquiv (N : Type*) [Fintype N] [DecidableEq N] :
-    Matrix N N (Matrix σ σ L) ≃ₐ[R] Matrix (N × σ) (N × σ) L :=
-  { compRingEquiv N σ L with
-    commutes' _ := comp_diagonal_diagonal _ }
-
 /-- Amitsur's formula for block matrices. Let `ρ` be an `R`-algebra map from `Λ` to square matrices
 over `L` such that all characteristic polynomials of the `ρ w` have their coefficients in the image
 of `R`. The same then holds for every square matrix `P` over `Λ`, read as the block matrix with
@@ -90,7 +53,7 @@ lemma amitsur_charpoly_comp_coeff_mem_range (ρ : Λ →ₐ[R] Matrix σ σ L)
   -- The matrices with a single nonzero row span. Under `φ`, the one with row `q` of `Q` is (block
   -- column `q` of `1`) times (block row `q` of `Q`); the product in the other order is `ρ (Q q q)`.
   let φ : Matrix N N Λ →ₐ[R] Matrix (N × σ) (N × σ) L :=
-    (blockFlattenAlgEquiv N).toAlgHom.comp ρ.mapMatrix
+    (compAlgEquiv N σ L R).toAlgHom.comp ρ.mapMatrix
   suffices h_row : ∀ (Q : Matrix N N Λ) (q : N) (m : ℕ),
       (φ (∑ j, single q j (Q q j))).charpoly.coeff m ∈ (algebraMap R L).range by
     refine amitsur_charpoly_mem_of_span φ (top_unique fun Q _ ↦ ?_) P k
@@ -142,17 +105,12 @@ lemma Selmer.exists_adjugate_polynomial (ρ : Λ →ₐ[R] Matrix σ σ L)
   let ρX : Λ[X] →ₐ[R[X]] Matrix σ σ L[X] :=
     { matPolyEquiv.symm.toRingEquiv.toRingHom.comp (mapRingHom ρ.toRingHom) with
       commutes' p := by
-        ext i j m
-        change (matPolyEquiv.symm ((p.map (algebraMap R Λ)).map ρ.toRingHom) i j).coeff m =
-          (algebraMap R[X] (Matrix σ σ L[X]) p i j).coeff m
-        rw [matPolyEquiv_symm_apply_coeff, Polynomial.coeff_map, Polynomial.coeff_map]
-        change ρ (algebraMap R Λ (p.coeff m)) i j =
-          (algebraMap R[X] (Matrix σ σ L[X]) p i j).coeff m
-        rw [AlgHom.commutes, algebraMap_matrix_apply, algebraMap_matrix_apply,
-          apply_ite (fun q : L[X] ↦ q.coeff m), Polynomial.coeff_zero]
-        change (if i = j then algebraMap R L (p.coeff m) else 0) =
-          if i = j then (p.map (algebraMap R L)).coeff m else 0
-        rw [Polynomial.coeff_map] }
+        change matPolyEquiv.symm ((p.map (algebraMap R Λ)).map ρ.toRingHom) =
+          algebraMap L[X] _ (p.map (algebraMap R L))
+        apply matPolyEquiv.injective
+        rw [AlgEquiv.apply_symm_apply, Algebra.algebraMap_eq_smul_one, matPolyEquiv_smul_one,
+          Polynomial.map_map, Polynomial.map_map]
+        exact congrArg (fun f ↦ p.map f) (RingHom.ext fun r ↦ ρ.commutes r) }
   have hρX (p : Λ[X]) (i j : σ) (m : ℕ) : (ρX p i j).coeff m = ρ (p.coeff m) i j := by
     change (matPolyEquiv.symm (p.map ρ.toRingHom) i j).coeff m = ρ (p.coeff m) i j
     rw [matPolyEquiv_symm_apply_coeff, Polynomial.coeff_map]
@@ -178,19 +136,12 @@ lemma Selmer.exists_adjugate_polynomial (ρ : Λ →ₐ[R] Matrix σ σ L)
     exact map_C (algebraMap R L)
   -- Cayley–Hamilton for the block matrix `φX B` gives `B'` and the determinant `P`.
   let φX : Matrix N N Λ[X] →ₐ[R[X]] Matrix (N × σ) (N × σ) L[X] :=
-    (blockFlattenAlgEquiv N).toAlgHom.comp ρX.mapMatrix
+    (compAlgEquiv N σ L[X] R[X]).toAlgHom.comp ρX.mapMatrix
   obtain ⟨B', P, hP, hB', -⟩ :=
     exists_adjugate_of_charpoly_mem φX (amitsur_charpoly_comp_coeff_mem_range ρX h_coeffX) B
-  have h_mul : φX (B' * B) = φX (P • 1) := by rw [map_mul, hB', map_smul, map_one]
-  have hφX (M : Matrix N N Λ[X]) (i j : N) (a b : σ) : φX M (i, a) (j, b) = ρX (M i j) a b := rfl
-  have h_entry (i j : N) : ρX ((B' * B) i j) = ρX ((P • (1 : Matrix N N Λ[X])) i j) :=
-    Matrix.ext fun a b ↦ by rw [← hφX, ← hφX, h_mul]
-  have h_one : P • (1 : Matrix N N Λ[X]) = diagonal fun _ ↦ P.map (algebraMap R Λ) := by
-    ext i j
-    rw [Matrix.smul_apply, Matrix.one_apply, diagonal_apply]
-    split_ifs
-    · rw [Algebra.smul_def, mul_one]; rfl
-    · rw [smul_zero]
+  have h_mul : φX (B' * B) = φX (diagonal fun _ : N ↦ P.map (algebraMap R Λ)) := by
+    change φX (B' * B) = φX (algebraMap R[X] _ P)
+    rw [map_mul, hB', AlgHom.commutes, Algebra.algebraMap_eq_smul_one]
   refine ⟨P, B', ?_, fun i j m ↦ ?_⟩
   · -- The constant terms: `P(0)` and the determinant of `φX B` at `X = 0`.
     have h_map : (φX B).map constantCoeff = comp N N σ σ L (B.map fun p ↦ ρ (p.coeff 0)) := by
@@ -203,7 +154,8 @@ lemma Selmer.exists_adjugate_polynomial (ρ : Λ →ₐ[R] Matrix σ σ L)
       _ = (comp N N σ σ L (B.map fun p ↦ ρ (p.coeff 0))).det := by
           rw [RingHom.map_det, RingHom.mapMatrix_apply, h_map]
   · ext a b
-    rw [← hρX, ← hρX, h_entry, h_one]
+    rw [← hρX, ← hρX]
+    exact congrArg (fun M ↦ (M (i, a) (j, b)).coeff m) h_mul
 
 /-- Let `Λ[X]` act on `Q` through a ring homomorphism `π : Λ → Q`, with `Λ` acting by left
 multiplication and `X` by right multiplication with `π ρ₀`. Suppose that `B - X B₁` kills the image
@@ -237,24 +189,24 @@ lemma Selmer.mul_aeval_eq_zero_of_adjugate {Q : Type*} [Ring Q] (π : Λ →+* Q
       rw [eval₂_eq_sum, Polynomial.sum_def]
       exact Finset.sum_eq_zero fun m _ ↦ by
         dsimp only [left]
-        rw [Polynomial.coeff_sub, RingHom.comp_apply, ringHom_map_sub π, h m, sub_self,
-          ringHom_map_zero, zero_mul]
+        rw [Polynomial.coeff_sub, RingHom.comp_apply, map_sub π, h m, sub_self,
+          map_zero, zero_mul]
     rw [← sub_eq_zero, ← sub_smul, h_smul, h_zero]
     rfl
   have h_poly (p : R[X]) (r : Λ) : p.map (algebraMap R Λ) • π r = π (r * aeval ρ₀ p) := by
     induction p using Polynomial.induction_on with
-    | C a => rw [map_C, hC, aeval_C, ← ringHom_map_mul π, Algebra.commutes]
+    | C a => rw [map_C, hC, aeval_C, ← map_mul π, Algebra.commutes]
     | add p q hp hq =>
-      rw [Polynomial.map_add, add_smul, hp, hq, algHom_map_add (aeval ρ₀), mul_add,
-        ringHom_map_add π]
+      rw [Polynomial.map_add, add_smul, hp, hq, map_add (aeval ρ₀), mul_add,
+        map_add π]
     | monomial j a ih =>
       rw [pow_succ, ← mul_assoc, Polynomial.map_mul, map_X, ← X_mul, mul_smul, ih, hX,
-        ← ringHom_map_mul π, algHom_map_mul (aeval ρ₀) (C a * X ^ j) X, aeval_X, mul_assoc]
+        ← map_mul π, map_mul (aeval ρ₀) (C a * X ^ j) X, aeval_X, mul_assoc]
   have h_row (l : N) : ∑ j, (B.map C - (X : Λ[X]) • B₁.map C) l j • π (y j) = 0 := by
     calc _ = ∑ j, (π (B l j * y j) - π (B₁ l j * y j * ρ₀)) :=
           Finset.sum_congr rfl fun j _ ↦ by
             simp only [Matrix.sub_apply, Matrix.map_apply, Matrix.smul_apply, smul_eq_mul,
-              sub_smul, mul_smul, hC, hX, ringHom_map_mul π, mul_assoc]
+              sub_smul, mul_smul, hC, hX, map_mul π, mul_assoc]
       _ = π ((B *ᵥ y) l) - π ((B₁ *ᵥ y) l * ρ₀) := by
           rw [Finset.sum_sub_distrib, mulVec, mulVec, dotProduct, dotProduct, Finset.sum_mul,
             map_sum, map_sum]
@@ -293,12 +245,8 @@ lemma Selmer.exists_ribet_polynomial [Nonempty σ] (ρ : Λ →ₐ[R] Matrix σ 
   -- right multiplication with `ρ₀`. As `B' B_X = P` after applying `ρ`, `P` kills `y` too.
   have h_coeff : ∀ (w : Λ) (k : ℕ), (ρ w).charpoly.coeff k ∈ (algebraMap R L).range :=
     amitsur_charpoly_mem_of_span ρ hρ_span
-  have h_rows : ∀ i : N, ∃ a ∈ 𝔞, ∃ c : N → Λ, (B *ᵥ y) i = a + (c ⬝ᵥ y) * ρ₀ := by
-    intro i
-    obtain ⟨a, ha, z, hz, h_split⟩ := hB i
-    obtain ⟨c, rfl⟩ : ∃ c : N → Λ, ∑ j, c j • y j = z := (mem_span_range_iff_exists_fun Λ).1 hz
-    exact ⟨a, ha, c, h_split⟩
-  choose a ha B₁ h_split using h_rows
+  choose a ha z hz h_split using hB
+  choose B₁ hB₁ using fun i ↦ (mem_span_range_iff_exists_fun Λ).1 (hz i)
   let B_X : Matrix N N Λ[X] := B.map C - (X : Λ[X]) • (of B₁).map C
   obtain ⟨P, B', hP, hB'⟩ := Selmer.exists_adjugate_polynomial ρ h_coeff B_X
   let π : Λ →+* 𝔞.ringCon.Quotient := 𝔞.ringCon.mk'
@@ -306,19 +254,17 @@ lemma Selmer.exists_ribet_polynomial [Nonempty σ] (ρ : Λ →ₐ[R] Matrix σ 
   have hπρ (w w' : Λ) (h : ρ w = ρ w') : π w = π w' :=
     (hπ w w').2 (hρ_ker _ (by rw [map_sub, h, sub_self]))
   have h_kill (i : N) : π ((B *ᵥ y) i) = π ((of B₁ *ᵥ y) i * ρ₀) := by
-    have h_row : (of B₁ *ᵥ y) i = B₁ i ⬝ᵥ y := rfl
-    rw [hπ, h_split, h_row, add_sub_cancel_right]
+    change π ((B *ᵥ y) i) = π ((∑ j, B₁ i j • y j) * ρ₀)
+    rw [hπ, h_split, hB₁, add_sub_cancel_right]
     exact ha i
   have hy (i : N) : y i * aeval ρ₀ P ∈ 𝔞 := by
     rw [← sub_zero (y i * aeval ρ₀ P), ← hπ, map_zero]
     exact Selmer.mul_aeval_eq_zero_of_adjugate π y ρ₀ B (of B₁) h_kill P B'
       (fun i j m ↦ hπρ _ _ (hB' i j m)) i
+  -- Right multiplication by P(ρ₀) is left-linear, so it suffices to check the generators.
   have h_mem (w : Λ) (hw : w ∈ span Λ (Set.range y)) : w * aeval ρ₀ P ∈ 𝔞 := by
-    obtain ⟨c, rfl⟩ : ∃ c : N → Λ, ∑ j, c j • y j = w := (mem_span_range_iff_exists_fun Λ).1 hw
-    rw [Finset.sum_mul]
-    refine sum_mem fun i _ ↦ ?_
-    rw [smul_eq_mul, mul_assoc]
-    exact 𝔞.mul_mem_left _ _ (hy i)
+    change w ∈ Submodule.comap (LinearMap.mulRight Λ (aeval ρ₀ P)) (TwoSidedIdeal.asIdeal 𝔞)
+    exact span_le.2 (Set.range_subset_iff.2 hy) hw
   refine ⟨P, ?_, h_mem, fun ρ₁ ↦ ?_, fun ρ₁ δ ⟨z₀, hz₀, hz₀_eq⟩ ↦ ?_⟩
   · have h_const : (B_X.map fun p ↦ ρ (p.coeff 0)) = B.map ρ := by
       ext i j : 2
@@ -330,8 +276,8 @@ lemma Selmer.exists_ribet_polynomial [Nonempty σ] (ρ : Λ →ₐ[R] Matrix σ 
   · -- With `ρ z₀ = δ` and `z₀ ∈ I`, the element `ρ₁ (z₀ P(ρ₀))` of `𝔞` has trace `δ tr (ρ₁ P(ρ₀))`.
     refine ⟨ρ₁ * (z₀ * aeval ρ₀ P), 𝔞.mul_mem_left _ _ (h_mem _ hz₀), ?_⟩
     have h_prod : ρ (ρ₁ * (z₀ * aeval ρ₀ P)) = δ • ρ (ρ₁ * aeval ρ₀ P) := by
-      rw [algHom_map_mul ρ, algHom_map_mul ρ, hz₀_eq, Algebra.algebraMap_eq_smul_one,
-        smul_mul_assoc, one_mul, mul_smul_comm, ← algHom_map_mul ρ]
+      rw [map_mul ρ, map_mul ρ, hz₀_eq, Algebra.algebraMap_eq_smul_one,
+        smul_mul_assoc, one_mul, mul_smul_comm, ← map_mul ρ]
     rw [h_prod, trace_smul, Algebra.smul_def]
 
 /-- Let `u x` (`x : Y`) be representations of `O[G]` such that the coefficients of the
@@ -368,17 +314,17 @@ lemma exists_family_algHom_charpoly_mem {A : Type*} [CommRing A] [Algebra A (Y �
       rw [mapRingHom_single, κ.map_one]
       exact hρ x g i j
     | add r r' hr hr' =>
-      rw [ringHom_map_add (mapRingHom G κ), algHom_map_add ρ, algHom_map_add (u x),
-        Matrix.add_apply, Matrix.add_apply, Pi.add_apply, ringHom_map_add (algebraMap O L),
+      rw [map_add (mapRingHom G κ), map_add ρ, map_add (u x),
+        Matrix.add_apply, Matrix.add_apply, Pi.add_apply, map_add (algebraMap O L),
         hr, hr']
     | smul c r hr =>
       have h_smul : mapRingHom G κ (c • r) = κ c • mapRingHom G κ r := by
-        rw [Algebra.smul_def, ringHom_map_mul (mapRingHom G κ), Algebra.smul_def]
+        rw [Algebra.smul_def, map_mul (mapRingHom G κ), Algebra.smul_def]
         congr 1
         exact RingHom.congr_fun (mapRingHom_comp_algebraMap (M := G) κ) c
-      rw [h_smul, algHom_map_smul ρ, Matrix.smul_apply, Algebra.smul_def, Pi.mul_apply, hκ_apply,
-        hr, algHom_map_smul (u x), Matrix.smul_apply, smul_eq_mul,
-        ringHom_map_mul (algebraMap O L)]
+      rw [h_smul, map_smul ρ, Matrix.smul_apply, Algebra.smul_def, Pi.mul_apply, hκ_apply,
+        hr, map_smul (u x), Matrix.smul_apply, smul_eq_mul,
+        map_mul (algebraMap O L)]
   · -- The group elements span `A[G]`.
     refine eq_top_mono (span_mono ?_) (basis G A).span_eq
     rintro _ ⟨g, rfl⟩ k
@@ -411,49 +357,15 @@ lemma Selmer.det_comp_map_eq_mul_prod {R A ι r : Type*} [CommRing R] [Fintype �
     ext1 (a | a) (b | b) <;> simp [blockEquiv', hχ, blockDiagonal, diagonal]
   rw [← det_submatrix_equiv_self blockEquiv', h_blocks, det_fromBlocks_zero₂₁, det_blockDiagonal]
 
-private lemma Selmer.det_mem_of_coeff_mem_aux {A : Type*} [CommRing A] [Algebra A (Y → L)]
-    (u : Y → O[G] →ₐ[O] Matrix σ σ O) (κ : O →+* A)
-    (hκ : (algebraMap A (Y → L)).comp κ = algebraMap O (Y → L))
-    (h_coeff : ∀ (g : G) (k : ℕ),
-      (fun x : Y ↦ ((u x (.single g 1)).map (algebraMap O L)).charpoly.coeff k) ∈
-        (algebraMap A (Y → L)).range)
-    (w : O[G]) :
-    (fun x : Y ↦ algebraMap O L (u x w).det) ∈ (algebraMap A (Y → L)).range := by
-  obtain ⟨ρ, hρ, h_charpoly⟩ := exists_family_algHom_charpoly_mem u κ hκ h_coeff
-  have h_det : (fun x : Y ↦ algebraMap O L (u x w).det) = (ρ (mapRingHom G κ w)).det := by
-    funext x
-    change algebraMap O L (u x w).det = Pi.evalRingHom (fun _ : Y ↦ L) x (ρ (mapRingHom G κ w)).det
-    rw [RingHom.map_det, RingHom.map_det, RingHom.mapMatrix_apply, RingHom.mapMatrix_apply]
-    congr 1
-    ext i j
-    exact (hρ x w i j).symm
-  obtain ⟨-, D, hD, -, -⟩ := exists_adjugate_of_charpoly_mem ρ h_charpoly (mapRingHom G κ w)
-  exact ⟨D, (h_det.trans hD).symm⟩
-
-/-- Let `u x` (`x : Y`) be representations of `O[G]`, and let `κ : O → S` send an element of `O` to
-the constant function. If the coefficients of the characteristic polynomials of the group elements,
-as functions `Y → L` of `x`, lie in the subalgebra `S`, then so does the determinant of every
-`w : O[G]`. -/
-lemma Selmer.det_mem_of_coeff_mem (u : Y → O[G] →ₐ[O] Matrix σ σ O) (κ : O →+* S)
-    (hκ : (algebraMap S (Y → L)).comp κ = algebraMap O (Y → L))
-    (h_coeff : ∀ (g : G) (k : ℕ),
-      (fun x : Y ↦ ((u x (.single g 1)).map (algebraMap O L)).charpoly.coeff k) ∈ S)
-    (w : O[G]) :
-    (fun x : Y ↦ algebraMap O L (u x w).det) ∈ S := by
-  obtain ⟨D, hD⟩ :=
-    Selmer.det_mem_of_coeff_mem_aux u κ hκ (fun g k ↦ ⟨⟨_, h_coeff g k⟩, rfl⟩) w
-  rw [← hD]
-  exact D.property
-
 /-- The elements of `Λ` whose traces against every element of `Λ`, through `ρ`, lie in `𝒥`. They
 form a two-sided ideal, as traces are cyclic. -/
 def Selmer.traceIdeal (ρ : Λ →ₐ[R] Matrix σ σ L) (𝒥 : Submodule R L) : TwoSidedIdeal Λ :=
   .mk' {w | ∀ s : Λ, (ρ (w * s)).trace ∈ 𝒥}
-    (fun s ↦ by rw [zero_mul, algHom_map_zero ρ, trace_zero]; exact zero_mem 𝒥)
-    (fun hw hw' s ↦ by rw [add_mul, algHom_map_add ρ, trace_add]; exact add_mem (hw s) (hw' s))
-    (fun hw s ↦ by rw [neg_mul, algHom_map_neg ρ, trace_neg]; exact neg_mem (hw s))
+    (fun s ↦ by rw [zero_mul, map_zero ρ, trace_zero]; exact zero_mem 𝒥)
+    (fun hw hw' s ↦ by rw [add_mul, map_add ρ, trace_add]; exact add_mem (hw s) (hw' s))
+    (fun hw s ↦ by rw [neg_mul, map_neg ρ, trace_neg]; exact neg_mem (hw s))
     (fun {w w'} hw' s ↦ by
-      rw [mul_assoc, algHom_map_mul ρ, trace_mul_comm, ← algHom_map_mul ρ, mul_assoc]
+      rw [mul_assoc, map_mul ρ, trace_mul_comm, ← map_mul ρ, mul_assoc]
       exact hw' (s * w))
     (fun {w w'} hw s ↦ by rw [mul_assoc]; exact hw (w' * s))
 
@@ -485,26 +397,26 @@ lemma Selmer.trace_mul_mem_of_mem_span {A : Type*} [CommSemiring A] [Algebra A (
         have hg : MonoidAlgebra.of A G g = mapRingHom G κ (.single g 1) := by
           rw [mapRingHom_single, κ.map_one]
           rfl
-        rw [hg, ← ringHom_map_mul (mapRingHom G κ)]
+        rw [hg, ← map_mul (mapRingHom G κ)]
         funext x
-        rw [trace_mul_comm (u x r), ← algHom_map_mul (u x)]
+        rw [trace_mul_comm (u x r), ← map_mul (u x)]
         simp only [Matrix.trace, diag_apply, Finset.sum_apply, map_sum, hρ]
       rw [h_trace]
       exact hr g
     | add b b' hb hb' =>
-      rw [add_mul, algHom_map_add ρ, trace_add]
+      rw [add_mul, map_add ρ, trace_add]
       exact add_mem hb hb'
     | smul c b hb =>
-      rw [smul_mul_assoc, algHom_map_smul ρ, trace_smul]
+      rw [smul_mul_assoc, map_smul ρ, trace_smul]
       exact 𝒥.smul_mem c hb
   | zero =>
-    rw [ringHom_map_zero (mapRingHom G κ), mul_zero, algHom_map_zero ρ, trace_zero]
+    rw [map_zero (mapRingHom G κ), mul_zero, map_zero ρ, trace_zero]
     exact zero_mem 𝒥
   | add r r' _ _ hr hr' =>
-    rw [ringHom_map_add (mapRingHom G κ), mul_add, algHom_map_add ρ, trace_add]
+    rw [map_add (mapRingHom G κ), mul_add, map_add ρ, trace_add]
     exact add_mem (hr b) (hr' b)
   | smul s r _ hr =>
-    rw [smul_eq_mul, ringHom_map_mul (mapRingHom G κ), ← mul_assoc]
+    rw [smul_eq_mul, map_mul (mapRingHom G κ), ← mul_assoc]
     exact hr (b * mapRingHom G κ s)
 
 /-- Where `ρ₁ ρ₀` acts as `0`, `ρ₁ P(ρ₀)` acts as `P(0) ρ₁`: at a point `x` where every entry of
@@ -522,7 +434,7 @@ lemma Selmer.trace_mul_aeval_apply {A Λ : Type*} [CommSemiring A] {instR : Semi
   have h_vanish : (ρ (ρ₁ * ρ₀) * ρ (aeval ρ₀ P.divX)).trace x = 0 := by
     simp only [Matrix.trace, diag_apply, Matrix.mul_apply, Finset.sum_apply, Pi.mul_apply, h_zero,
       zero_mul, sum_const_zero]
-  rw [h_split, algHom_map_add ρ, algHom_map_mul ρ (ρ₁ * ρ₀), algHom_map_mul ρ (algebraMap A Λ _),
+  rw [h_split, map_add ρ, map_mul ρ (ρ₁ * ρ₀), map_mul ρ (algebraMap A Λ _),
     ρ.commutes, ← Algebra.smul_def, trace_add, trace_smul, Pi.add_apply, h_vanish, zero_add,
     Algebra.smul_def, Pi.mul_apply]
 
@@ -545,18 +457,43 @@ lemma Selmer.exists_mul_eq_algebraMap_det {A Λ : Type*} [CommRing A] [Ring Λ]
     congr 1
     ext i j
     exact hρw x i j
-  · rw [algHom_map_mul ρ, hv, Algebra.algebraMap_eq_smul_one]
+  · rw [map_mul ρ, hv, Algebra.algebraMap_eq_smul_one]
+
+private lemma Selmer.det_mem_of_coeff_mem_aux {A : Type*} [CommRing A] [Algebra A (Y → L)]
+    (u : Y → O[G] →ₐ[O] Matrix σ σ O) (κ : O →+* A)
+    (hκ : (algebraMap A (Y → L)).comp κ = algebraMap O (Y → L))
+    (h_coeff : ∀ (g : G) (k : ℕ),
+      (fun x : Y ↦ ((u x (.single g 1)).map (algebraMap O L)).charpoly.coeff k) ∈
+        (algebraMap A (Y → L)).range)
+    (w : O[G]) :
+    (fun x : Y ↦ algebraMap O L (u x w).det) ∈ (algebraMap A (Y → L)).range := by
+  obtain ⟨ρ, hρ, h_charpoly⟩ := exists_family_algHom_charpoly_mem u κ hκ h_coeff
+  obtain ⟨D, hD, -⟩ := Selmer.exists_mul_eq_algebraMap_det u ρ h_charpoly w (mapRingHom G κ w)
+    (fun x i j ↦ hρ x w i j)
+  exact ⟨D, hD⟩
+
+/-- Let `u x` (`x : Y`) be representations of `O[G]`, and let `κ : O → S` send an element of `O` to
+the constant function. If the coefficients of the characteristic polynomials of the group elements,
+as functions `Y → L` of `x`, lie in the subalgebra `S`, then so does the determinant of every
+`w : O[G]`. -/
+lemma Selmer.det_mem_of_coeff_mem (u : Y → O[G] →ₐ[O] Matrix σ σ O) (κ : O →+* S)
+    (hκ : (algebraMap S (Y → L)).comp κ = algebraMap O (Y → L))
+    (h_coeff : ∀ (g : G) (k : ℕ),
+      (fun x : Y ↦ ((u x (.single g 1)).map (algebraMap O L)).charpoly.coeff k) ∈ S)
+    (w : O[G]) :
+    (fun x : Y ↦ algebraMap O L (u x w).det) ∈ S := by
+  obtain ⟨D, hD⟩ :=
+    Selmer.det_mem_of_coeff_mem_aux u κ hκ (fun g k ↦ ⟨⟨_, h_coeff g k⟩, rfl⟩) w
+  rw [← hD]
+  exact D.property
 
 /-- A ring homomorphism `f` sends the left ideal spanned by the `y i` into the left ideal spanned by
 the `f (y i)`. -/
 lemma Selmer.map_mem_span_range {A B ι : Type*} [Ring A] [Ring B] [Fintype ι] (f : A →+* B)
     (y : ι → A) {w : A} (hw : w ∈ span A (Set.range y)) :
     f w ∈ span B (Set.range (f ∘ y)) := by
-  obtain ⟨c, rfl⟩ : ∃ c : ι → A, ∑ i : ι, c i • y i = w := (mem_span_range_iff_exists_fun A).1 hw
-  rw [map_sum]
-  refine sum_mem fun i _ ↦ ?_
-  rw [smul_eq_mul, map_mul]
-  exact smul_mem _ (f (c i)) (subset_span ⟨i, rfl⟩)
+  simpa only [Ideal.map_span, Set.range_comp] using
+    (Ideal.mem_map_of_mem f (I := Ideal.span (Set.range y)) hw)
 
 /-- Let `χ` be, after reindexing by `blockEquiv`, the block sum of `ψ` and the characters `η e`. If
 `ρ₁` vanishes under `ψ` and under every character but `η 0`, and `ρ₀` vanishes under `η 0`, then
@@ -613,17 +550,17 @@ private lemma Selmer.exists_ribet_element_of_tied_rows_aux {A r : Type*} [CommRi
       (B.map ι *ᵥ ι ∘ y) i = a + z * ι ρ₀ := by
     obtain ⟨a, ha, z, hz, h_eq⟩ := hB_tied i
     have h_a : ι a ∈ 𝔞 := (mem_𝔞 _).2 fun s ↦ by
-      rw [algHom_map_mul ρ, trace_mul_comm, ← algHom_map_mul ρ]
+      rw [map_mul ρ, trace_mul_comm, ← map_mul ρ]
       exact Selmer.trace_mul_mem_of_mem_span u κ ρ hρι 𝒥 ha s
     refine ⟨ι a, h_a, ι z, h_span z hz, ?_⟩
-    rw [← ringHom_map_mul ι, ← ringHom_map_add ι, ← h_eq]
+    rw [← map_mul ι, ← map_add ι, ← h_eq]
     simp only [mulVec, dotProduct, Matrix.map_apply, Function.comp_apply, map_sum,
-      ringHom_map_mul ι]
+      map_mul ι]
   have h_top : span A {w : A[G] | ∀ k : ℕ,
       (ρ w).charpoly.coeff k ∈ (algebraMap A (Y → L)).range} = ⊤ :=
     top_unique fun w _ ↦ subset_span (h_charpoly w)
   have h_ker (w : A[G]) (hw : ρ w = 0) : w ∈ 𝔞 := (mem_𝔞 w).2 fun s ↦ by
-    rw [algHom_map_mul ρ, hw, zero_mul, trace_zero]
+    rw [map_mul ρ, hw, zero_mul, trace_zero]
     exact zero_mem 𝒥
   obtain ⟨P, hP, -, h_tr, h_δ⟩ :=
     Selmer.exists_ribet_polynomial ρ h_top 𝔞 h_ker (ι ∘ y) (ι ρ₀) (B.map ι) h_rows
@@ -637,7 +574,7 @@ private lemma Selmer.exists_ribet_element_of_tied_rows_aux {A r : Type*} [CommRi
   · have h_zero : u x (ρ₁ * ρ₀) = 0 :=
       Selmer.map_mul_eq_zero_of_blocks blockEquiv (u x) (ψ x) η (hu_block x) (hψ₁ x) hη₁ hη₀
     have h_zero_x (i k : σ) : ρ (ι ρ₁ * ι ρ₀) i k x = 0 := by
-      rw [← ringHom_map_mul ι, hρι, h_zero, Matrix.zero_apply, ringHom_map_zero]
+      rw [← map_mul ι, hρι, h_zero, Matrix.zero_apply, map_zero]
     have h_value : algebraMap A (Y → L) f x =
         algebraMap A (Y → L) (P.coeff 0) x * algebraMap O L (u x ρ₁).trace := by
       rw [hf, Selmer.trace_mul_aeval_apply ρ (ι ρ₀) (ι ρ₁) P x h_zero_x]
@@ -660,7 +597,7 @@ private lemma Selmer.exists_ribet_element_of_tied_rows_aux {A r : Type*} [CommRi
     have h_det : (comp N N σ σ O (B.map (u x))).det =
         (comp N N r r O (B.map (ψ x))).det * ∏ e : Fin t, (B.map (η e)).det :=
       Selmer.det_comp_map_eq_mul_prod blockEquiv (hu_block x) B
-    rw [h_value, h_coeff0, h_μ, h_det, ← ringHom_map_mul (algebraMap O L), mul_comm, mul_assoc]
+    rw [h_value, h_coeff0, h_μ, h_det, ← map_mul (algebraMap O L), mul_comm, mul_assoc]
 
 /-- Ribet's element for a matrix of tied rows. Let `u x` (`x : Y`) be representations of `O[G]`, and
 let `S` be an algebra of functions `Y → L` that contains the constants from `O` and, as functions of

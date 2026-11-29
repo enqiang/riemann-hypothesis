@@ -362,9 +362,9 @@ lemma IsBoundedInCell.isUnit_det_and_norm_inv_le {Z : 𝔰.FrameMatrix} {T : ℝ
       simp [Matrix.mul_add, mul_nonsing_inv_cancel_left _ _ hZ_unit], det_mul]
     exact hZ_unit.mul ((isUnit_iff_isUnit_det _).1 (Units.oneSub _ h_lt).isUnit)
   have h_diff : ‖Y⁻¹ - Z⁻¹‖ ≤ ‖Y⁻¹‖ * (T * (T ^ 6)⁻¹) := by
-    have h_eq : Y⁻¹ - Z⁻¹ = Y⁻¹ * -((Y - Z) * Z⁻¹) := by
-      simp [sub_mul, mul_sub, mul_nonsing_inv _ hZ_unit, nonsing_inv_mul_cancel_left _ _ hY_unit]
-    grw [h_eq, norm_mul_le, norm_neg, norm_mul_le, hY, hZ.norm_inv_le, mul_comm T]
+    rw [Matrix.inv_sub_inv (iff_of_true ((isUnit_iff_isUnit_det _).2 hY_unit)
+      ((isUnit_iff_isUnit_det _).2 hZ_unit)), mul_assoc]
+    grw [norm_mul_le, norm_mul_le, norm_sub_rev Z Y, hY, hZ.norm_inv_le, mul_comm T]
   have hY_inv : ‖Y⁻¹‖ ≤ 2 * T := by
     grw [h_small] at h_diff
     linarith [norm_le_insert' Y⁻¹ Z⁻¹, hZ.norm_inv_le]
@@ -493,9 +493,8 @@ theorem sectionMatrix_mul_frameCols {Z : 𝔰.FrameMatrix} :
 /-- The Gram matrix of the frame `F = (e₁, …, e_ϱ, z)` for the form `𝔰.J₁` is
 `diagLast 0 - 1 = diag(0, …, 0, -1)`. -/
 lemma frameCols_gram_frameCols : 𝔰.frameColsᴴ * 𝔰.J₁ * 𝔰.frameCols = diagLast 0 - 1 := by
-  rw [conjTranspose_inclMatrix_mul_mul_inclMatrix]
-  simp [splitGram, middleGram, diagLast, ← ext_iff, Matrix.one_apply, diagonal_apply,
-    forall_fin_succ', Fin.ne_of_gt]
+  rw [conjTranspose_inclMatrix_mul_mul_inclMatrix, middleGram_submatrix_besselFrame]
+  simp [diagLast, ← ext_iff, Matrix.one_apply, diagonal_apply, forall_fin_succ', Fin.ne_of_gt]
 
 /-- The products for the form `𝔰.J₁` of the columns of `𝔰.frameCols` = (e₁, …, e_ϱ, z) with those of
 `𝔰.dualFrameCols` = (e*₁, …, e*_ϱ, x_{k₀}) form the matrix `diagLast 0 = diag(1, …, 1, 0)`, that is,
@@ -629,22 +628,11 @@ off-diagonal blocks `Z(γ) = realFrameGram γ` and `Z(γ)ᴴ`. -/
 lemma conjTranspose_framePair_mul_mul (γ : 𝔰.G₁) :
     (framePair γ)ᴴ * 𝔰.J₁ * framePair γ =
       fromBlocks (diagLast 0 - 1) (realFrameGram γ) (realFrameGram γ)ᴴ (diagLast 0 - 1) := by
-  let g : Matrix 𝔰.BesselIndex 𝔰.BesselIndex ℂ := ↑(γ : GL 𝔰.BesselIndex ℂ)
-  have h_pair : framePair γ = fromCols 𝔰.frameCols (g * 𝔰.frameCols) := by
-    rw [mul_inclMatrix]
-    rfl
-  have h_upper : 𝔰.frameColsᴴ * 𝔰.J₁ * (g * 𝔰.frameCols) = realFrameGram γ :=
-    (realFrameGram_eq_conjTranspose_mul γ).symm
-  have h_lower : (g * 𝔰.frameCols)ᴴ * 𝔰.J₁ * 𝔰.frameCols = (realFrameGram γ)ᴴ := by
-    simp [← h_upper, show 𝔰.J₁ᴴ = 𝔰.J₁ from isHermitian, Matrix.mul_assoc]
-  -- The Gram matrix of `γ F` is that of `F` because `γ` is an isometry.
-  have h_last : (g * 𝔰.frameCols)ᴴ * 𝔰.J₁ * (g * 𝔰.frameCols) = diagLast 0 - 1 :=
-    calc _ = 𝔰.frameColsᴴ * (gᴴ * 𝔰.J₁ * g) * 𝔰.frameCols := by simp [Matrix.mul_assoc]
-      _ = diagLast 0 - 1 := by
-        rw [show gᴴ * 𝔰.J₁ * g = 𝔰.J₁ from mem_unitaryGroupOf_iff.1 γ.property,
-            frameCols_gram_frameCols]
-  rw [h_pair, conjTranspose_fromCols_eq_fromRows_conjTranspose, fromRows_mul,
-    fromRows_mul_fromCols, frameCols_gram_frameCols, h_upper, h_lower, h_last]
+  have h_diag : (single 𝔰.top 𝔰.top (-1) : 𝔰.FrameMatrix) = diagLast 0 - 1 := by
+    ext i j
+    cases i using lastCases <;> cases j using lastCases <;>
+      simp [diagLast, Matrix.one_apply, diagonal_apply, (castSucc_ne_last _).symm]
+  simpa only [h_diag] using gram_framePair (1 : ℂ) (star_one ℂ) γ
 
 /-- Let `γ ∈ G₁` have frame Gram matrix `Z(γ) = Fᴴ J₁ γ F` (`realFrameGram`) equal to `Z ∈ Ω`. Then
 `γ = u k γ_Z (u' l)⁻¹`, where `γ_Z = gramSection Z`, `u = unipotentOf q` and `u' = unipotentOf r`.

@@ -57,15 +57,14 @@ open scoped Classical in
 number `β_T = (T i).β`, a sum of lengths of `O`-modules. The system `Y k` has elements
 `Θ_Q = (Y k).element Q` of the group rings of class groups `Cl_Q` and a finite number
 `β = (Y k).β`, a sum of valuations. The element `g₀` enters the bounds through `β_T` and `β`.
-Below, `v` is the valuation `ellVal` with `v(ℓ) = 1`. -/
+Below, `v` is the valuation `ellVal` with `v(ℓ) = 1`. The finite sum in (c) forces
+ramification at every place of `Q` (`IsSmallTwist.ramified`). -/
 structure IsSmallTwist (ε : ℝ≥0) (Q : Finset (FinPlace E)) (ψ : Gal(Ω/E) →* PadicAlgCl ℓ) :
     Prop where
   /-- `ψ` comes by `y ↦ y / ȳ` from an idele class character of tame level `Q` trivial above `ℓ`;
   so it is locally constant, anticyclotomic, unramified outside `Q ∪ Q̄` and trivial on the
   decomposition groups above `ℓ`. -/
   isFromU1 : IsFromU1 (placesDividing E ℓ) Q ψ
-  /-- `ψ` is ramified at every prime of `Q`. -/
-  ramified : ∀ v ∈ Q, ∃ g ∈ inertiaAbove {v}, ψ g ≠ 1
   /-- (a) `len Sel_Q(T ψ) ≤ β_T + ε` for each datum, with lengths scaled so that
   `len (O / ℓ) = 1`. -/
   length_le (i : ι) : (T i).TwistedLengthLe Q ψ (O.normLength (T i).β + ε)
@@ -100,6 +99,20 @@ lemma IsSmallTwist.sum_ellVal_tameGenerator_sub_one_le {ε : ℝ≥0} {Q : Finse
     ∑ w ∈ Q ∪ Q.image star, ellVal (ψ (hA w).tameGenerator - 1) ≤ ε :=
   hψ.sum_le_of_isTameGenerator A hA _ fun w ↦ (hA w).isTameGenerator_tameGenerator
 
+variable {T Y} in
+/-- At a place `v ∈ Q` the chosen tame generator has nontrivial image under a small twist `ψ`.
+If its image were one, the summand `ellVal (ψ γ - 1)` would be infinite. -/
+lemma IsSmallTwist.ramified {ε : ℝ≥0} {Q : Finset (FinPlace E)} {ψ : Gal(Ω/E) →* PadicAlgCl ℓ}
+    (hψ : IsSmallTwist T Y ε Q ψ) (v : FinPlace E) (hv : v ∈ Q) :
+    ∃ g ∈ inertiaAbove {v}, ψ g ≠ 1 := by
+  classical
+  let hA (w : FinPlace E) := FinPlace.isPlaceOver_placeOver w
+  have h_sum := hψ.sum_ellVal_tameGenerator_sub_one_le _ hA
+  have h_finite := ENNReal.sum_ne_top.1 (ne_top_of_le_ne_top ENNReal.coe_ne_top h_sum)
+    v (mem_union_left _ hv)
+  refine ⟨(hA v).tameGenerator, ⟨v, rfl, placeOver v, hA v, (hA v).tameGenerator.property⟩, ?_⟩
+  simpa [ellVal_eq_top_iff, sub_eq_zero] using h_finite
+
 open Pointwise in
 omit [NumberField.IsCMField E] in
 /-- Let `ψ` be a locally constant character of `Gal(Ω/E)` with `ψ ^ q = 1`. Let `A` be a place of
@@ -123,14 +136,6 @@ lemma exists_map_eq_map_pow_of_isTameGenerator {C : Type} [CommMonoid C] {ψ : G
     (hA.exists_eq_pow_and_apply_conj_eq_pow hγ ψ h_near hqA (fun u _ ↦ DFunLike.congr_fun hq u)
       ⟨s * g * s⁻¹, hg.conj s⟩).left
   rwa [h_conj] at h_power
-
-/-- Evaluation at `x` of `P` with `f j` put for the variable `j` is evaluation of `P` at the values
-of the `f j` at `x`. -/
-lemma eval_aeval {σ R : Type*} [CommSemiring R] (x : σ → R) (f : σ → MvPolynomial σ R)
-    (P : MvPolynomial σ R) :
-    eval x (aeval f P) = eval (fun j : σ ↦ eval x (f j)) P := by
-  rw [map_aeval, algebraMap_eq, show (eval x).comp C = RingHom.id R from RingHom.ext eval_C]
-  rfl
 
 /-- A finite length `b` has finite normalised length `O.normLength b` (the multiple of `b` by the
 valuation of a uniformiser of `O`). -/
@@ -302,12 +307,6 @@ lemma isSmallTwist_twist (hζ : ∀ v : X.auxPrimes, (ζ v : PadicAlgCl ℓ) ^ �
       ellVal (eval (fun v : X.auxPrimes ↦ ζ v - 1) (X.systemPoly k)).val ≤ (Y k).β + ε) :
     IsSmallTwist T Y ε X.auxPrimes (X.twist hζ) where
   isFromU1 := X.isFromU1_twist hζ
-  ramified v hv := by
-    obtain ⟨g, hg, h_value⟩ : ∃ g ∈ inertiaAbove {v}, X.twist hζ g = ζ ⟨v, hv⟩ :=
-      X.exists_mem_inertiaAbove_twist_eq hζ ⟨v, hv⟩ (.inl rfl)
-    have h_finite : ellVal (ζ ⟨v, hv⟩ - 1).val ≠ ⊤ :=
-      ne_top_of_le_ne_top ENNReal.coe_ne_top (h_far _)
-    exact ⟨g, hg, by simpa [h_value, ellVal_eq_top_iff, sub_eq_zero] using h_finite⟩
   length_le i := by
     have h_lt : O.normLength (T i).β + ε < O.normLength (T i).β + 1 :=
       ENNReal.add_lt_add_left (normLength_ne_top (T i).β_ne_top) (mod_cast hε)
@@ -349,7 +348,10 @@ lemma exists_rootsOfUnity_ellVal_eval_le (s₀ : ℕ) {m : ℕ} (hm : 1 ≤ m) {
     aeval (fun u : σ ↦ ((1 + X u) ^ (p.2 : ℕ) - 1 : MvPolynomial σ (intQpBar ℓ))) (P p.1)
   have eval_Ppow (p : ι × Set.Icc 1 m) (y : σ → intQpBar ℓ) :
       eval y (Ppow p) = eval (fun u : σ ↦ (1 + y u) ^ (p.2 : ℕ) - 1) (P p.1) := by
-    simp only [Ppow, eval_aeval, map_sub, map_pow, map_add, map_one, eval_X]
+    change aeval y (Ppow p) = aeval _ (P p.1)
+    dsimp only [Ppow]
+    rw [MvPolynomial.comp_aeval_apply]
+    simp
   have h_point : ∀ (p : ι × Set.Icc 1 m) (u : σ), ∃ x' : intQpBar ℓ,
       (1 + x') ^ (p.2 : ℕ) - 1 = x p.1 u ∧ (↑(r / m) : ℝ≥0) ≤ ellVal x'.val :=
     fun p u ↦ exists_one_add_pow_eq p.2.property (hx p.1 u)

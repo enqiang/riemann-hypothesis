@@ -7,6 +7,7 @@ import Mathlib.Topology.LocallyConstant.Algebra
 import Mathlib.Topology.MetricSpace.Ultra.TotallySeparated
 import Mathlib.Topology.Separation.CompletelyRegular
 import TauCeti.LinearAlgebra.Trace.Idempotent
+import TauCeti.Algebra.Ring.Idempotent.Pair
 import TauCeti.Topology.Algebra.Group.Units
 import TauCeti.Topology.Instances.Matrix
 public import Lib.Adelic.TraceFormula.FibreIntegral
@@ -77,6 +78,7 @@ def blockDiagonalGroup : Subgroup (GL n k) where
   mul_mem' ha hb := Commute.mul_left ha hb
   inv_mem' ha := Commute.units_inv_left ha
 
+/-- Characterization of membership in the block diagonal subgroup associated to an idempotent. -/
 lemma mem_blockDiagonalGroup {h : GL n k} : h ∈ blockDiagonalGroup ε ↔ h.1 * ε = ε * h.1 := Iff.rfl
 
 /-- The radical of the idempotent `ε` consists of the `u` for which `u - 1` is an upper right
@@ -104,8 +106,7 @@ lemma conj_mem_range_radicalHom (hε : IsIdempotentElem ε) {h u : GL n k}
 lemma diagonal_blocks_mul_radical (hε : IsIdempotentElem ε) {h u : GL n k}
     (hh : h ∈ blockDiagonalGroup ε) (hu : u ∈ (radicalHom hε).range) :
     ε * (h * u).val * ε + (1 - ε) * (h * u).val * (1 - ε) = h.val := by
-  obtain ⟨h_left, h_right⟩ : ε * (u.val - 1) = u.val - 1 ∧ (u.val - 1) * ε = 0 :=
-    (mem_range_radicalHom hε).1 hu
+  obtain ⟨h_left, h_right⟩ := mem_upperBlocks_iff.mp ((mem_range_radicalHom hε).1 hu)
   have h_comm : h.val * ε = ε * h.val := mem_blockDiagonalGroup.1 hh
   have h_fix : u.val * ε = ε := by linear_combination (norm := noncomm_ring) h_right
   have h_first : ε * (h.val * u.val) * ε = h.val * ε := by
@@ -163,7 +164,7 @@ the radical conjugates `ε` to `e`. -/
 lemma semiconjBy_radicalHom_sub (hε : IsIdempotentElem ε) {e : Matrix n n k}
     (h_range : ε * e = e) (h_fix : e * ε = ε) :
     SemiconjBy (radicalHom hε (ofAdd (ε - e))).val ε e := by
-  have h_mem : ε - e ∈ upperBlocks ε :=
+  have h_mem : ε - e ∈ upperBlocks ε := mem_upperBlocks_iff.mpr
     ⟨by rw [mul_sub, hε.eq, h_range], by rw [sub_mul, hε.eq, h_fix, sub_self]⟩
   have h_idem : e * e = e := by rw [← h_range, mul_assoc, ← mul_assoc e, h_fix, ← mul_assoc, hε.eq]
   rw [SemiconjBy, coe_radicalHom_mul_idempotent, coe_radicalHom_of_mem hε h_mem, mul_add, mul_sub,
@@ -174,13 +175,13 @@ lemma semiconjBy_radicalHom_sub (hε : IsIdempotentElem ε) {e : Matrix n n k}
 `1 + (ε - e)`. -/
 lemma radicalHom_sub_eq (hε : IsIdempotentElem ε) {u : GL n k} (hu : u ∈ (radicalHom hε).range)
     {e : Matrix n n k} (he : SemiconjBy u.val ε e) : radicalHom hε (ofAdd (ε - e)) = u := by
-  obtain ⟨h_left, h_right⟩ : ε * (u.val - 1) = u.val - 1 ∧ (u.val - 1) * ε = 0 :=
-    (mem_range_radicalHom hε).1 hu
+  have h_mem : u.val - 1 ∈ upperBlocks ε := (mem_range_radicalHom hε).1 hu
+  obtain ⟨h_left, h_right⟩ := mem_upperBlocks_iff.mp h_mem
   have h_fix : u.val * ε = ε := by linear_combination (norm := noncomm_ring) h_right
-  have h_sq : (u.1 - 1) * (u.1 - 1) = 0 := mul_eq_zero_of_mem_upperBlocks ⟨h_left, h_right⟩ h_left
+  have h_sq : (u.1 - 1) * (u.1 - 1) = 0 := mul_eq_zero_of_mem_upperBlocks h_mem h_left
   have h_sub : ε - e = u.val - 1 := u.isUnit.mul_right_cancel <| by
     linear_combination (norm := noncomm_ring) he.eq - h_fix + h_left - h_sq
-  exact Units.ext (by rw [h_sub, coe_radicalHom_of_mem hε ⟨h_left, h_right⟩, add_sub_cancel])
+  exact Units.ext (by rw [h_sub, coe_radicalHom_of_mem hε h_mem, add_sub_cancel])
 
 end Levi
 
@@ -233,9 +234,9 @@ lemma isConj_mul_self_of_mem_range_radicalHom [CharZero F] {ε : Matrix n n F}
     (hε : IsIdempotentElem ε) {m : GL n F} (hm : m ∈ (radicalHom hε).range) : IsConj m (m * m) := by
   have h_inv : (1 + ε) * (1 - (2⁻¹ : F) • ε) = 1 := by
     simp [mul_sub, add_mul, hε.eq, ← two_smul F, smul_smul]
-  obtain ⟨h_left, h_right⟩ : ε * (m.val - 1) = m.val - 1 ∧ (m.val - 1) * ε = 0 :=
-    (mem_range_radicalHom hε).1 hm
-  have h_sq : (m.1 - 1) * (m.1 - 1) = 0 := mul_eq_zero_of_mem_upperBlocks ⟨h_left, h_right⟩ h_left
+  have h_mem : m.val - 1 ∈ upperBlocks ε := (mem_range_radicalHom hε).1 hm
+  obtain ⟨h_left, h_right⟩ := mem_upperBlocks_iff.mp h_mem
+  have h_sq : (m.1 - 1) * (m.1 - 1) = 0 := mul_eq_zero_of_mem_upperBlocks h_mem h_left
   -- With `m = 1 + z`, both sides equal `1 + ε + 2 z`.
   have h_semiconj : (1 + ε) * m.val = m.val * m.val * (1 + ε) := by
     linear_combination (norm := noncomm_ring) h_left - h_sq - (m.val + 1) * h_right
@@ -277,6 +278,7 @@ lemma exists_columnSpace_eq_smul_coordProjector {O : Subring F} (hO : IsValuatio
     _ = (a * permGL σ) • columnSpace (coordProjector T) := by
         rw [columnSpace_coordProjector_map, mul_smul]
 
+/-- The rank of a coordinate projector matrix indexed by `T` equals the cardinality of `T`. -/
 lemma rank_coordProjector (T : Finset n) : (coordProjector T : Matrix n n F).rank = T.card := by
   classical
   simp [coordProjector, rank_diagonal]
@@ -415,16 +417,17 @@ lemma eventually_exists_semiconjBy_of_isIdempotentElem [CompleteSpace F] {Y : Ty
     (h_idem₀ : IsIdempotentElem e₀) (h_idem : ∀ᶠ y : Y in l, IsIdempotentElem (e y))
     {O : Set (GL n F)} (hO : O ∈ 𝓝 (1 : GL n F)) :
     ∀ᶠ y : Y in l, ∃ g ∈ O, SemiconjBy g.val e₀ (e y) := by
-  -- The matrix `e e₀ + (1 - e) (1 - e₀)` intertwines `e₀` and `e`, and tends to `1` as `e → e₀`.
-  have h_tendsto : Tendsto (fun y : Y ↦ e y * e₀ + (1 - e y) * (1 - e₀)) l (𝓝 (1 : GL n F).1) := by
-    simpa [h_idem₀.eq, h_idem₀.one_sub.eq] using
-      (h_lim.mul_const e₀).add ((h_lim.const_sub 1).mul_const (1 - e₀))
+  -- The intertwiner tends to `1`, so it eventually belongs to the prescribed neighbourhood.
+  have h_cont : Continuous (fun q ↦ TauCeti.intertwiner e₀ q) := by
+    simp only [TauCeti.intertwiner_def]
+    fun_prop
+  have h_tendsto : Tendsto (fun y : Y ↦ TauCeti.intertwiner e₀ (e y)) l (𝓝 (1 : GL n F).1) := by
+    simpa only [Function.comp_def, h_idem₀.intertwiner_self, Units.val_one] using
+      (h_cont.tendsto e₀).comp h_lim
   filter_upwards [h_idem, h_tendsto.eventually
     (isOpenEmbedding_coe_generalLinearGroup.image_mem_nhds.2 hO)] with y hy ⟨g, hg, hg_val⟩
   refine ⟨g, hg, ?_⟩
-  calc g.val * e₀ = e y * e₀ := by
-        simp [hg_val, add_mul, mul_assoc, h_idem₀.eq, h_idem₀.one_sub_mul_self]
-    _ = e y * g.val := by simp [hg_val, mul_add, ← mul_assoc, hy.eq, hy.mul_one_sub_self]
+  simpa only [SemiconjBy, hg_val] using h_idem₀.intertwiner_mul hy
 
 end Topology
 
@@ -440,6 +443,7 @@ homomorphism. -/
 noncomputable def atSplitContinuous : GL n (LocField w) →ₜ* Gf E n :=
   ⟨ofSplitPlace hw, continuous_ofSplitPlace hw⟩
 
+/-- Evaluates `atSplitContinuous hw g` as `ofSplitPlace hw g` by definition. -/
 lemma atSplitContinuous_apply (g : GL n (LocField w)) :
   atSplitContinuous hw g = ofSplitPlace hw g := rfl
 
@@ -496,6 +500,8 @@ lemma conj_mem_blockLocus_iff {P p : (LocField w)[X]} {ε : Matrix n n (LocField
   · simp [mem_charpolyLocus, atPlace_ofSplitPlace, charpoly_units_conj']
   · rw [SemiconjBy, ← (semiconjBy_aeval_atPlace_conj hw g x p).eq, Units.mul_right_inj, eq_comm]
 
+/-- Shows that evaluating a polynomial `p` at `(y.atPlace w).val` is continuous
+in `y : Gf E n`. -/
 lemma continuous_aeval_atPlace (p : (LocField w)[X]) :
     Continuous fun y : Gf E n ↦ aeval (y.atPlace w).val p :=
   p.continuous_aeval.comp (Units.continuous_val.comp (Gf.continuous_atPlace w))

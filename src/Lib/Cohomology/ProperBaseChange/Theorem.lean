@@ -116,16 +116,12 @@ lemma New.Variety.absIntegrallyClosedSubrings.exists_cocone_iSup {Λ : Ab} {F : 
       IsFilteredColimit ((quotientFunctor J γ ⋙ locConstSpec Λ).mapCocone m) := by
   let φ (B : c) : Subring F := B.val.val
   have h_mem (B : c) : γ.range ≤ φ B ∧ IsAbsIntegrallyClosed (φ B) := B.val.prop
-  -- An element of the union lies in all large members, hence so do finitely many elements.
+  -- An element of the union lies in all sufficiently large members.
   have h_ev (x : ↥(iSup φ)) : ∀ᶠ B : c in atTop, x.val ∈ φ B := by
     obtain ⟨B, hB⟩ := (mem_iSup_of_directed hc.directed).mp x.prop
     exact eventually_atTop.mpr ⟨B, fun B' hBB' ↦ hBB' hB⟩
-  have h_aic : IsAbsIntegrallyClosed ↥(iSup φ) := by
-    refine ⟨fun p ↦ ?_⟩
-    obtain ⟨B, hB⟩ : ∃ B : c, ∀ y ∈ p.coeffs, (y : F) ∈ φ B :=
-      (p.coeffs.eventually_all.mpr fun y _ ↦ h_ev y).exists
-    exact (h_mem B).2.exists_root_of_coeffs_subset_range (f := inclusion (le_iSup φ B))
-      fun y hy ↦ ⟨⟨y, hB y hy⟩, rfl⟩
+  have h_aic : IsAbsIntegrallyClosed ↥(iSup φ) :=
+    IsAbsIntegrallyClosed.iSup_of_directed hc.directed fun B ↦ (h_mem B).2
   let S : absIntegrallyClosedSubrings γ :=
     ⟨iSup φ, le_iSup_of_le hne.some (h_mem hne.some).1, h_aic⟩
   -- It is enough that `S / J S` is the colimit of the rings `B / J B`; check this on elements.
@@ -143,6 +139,12 @@ lemma New.Variety.absIntegrallyClosedSubrings.exists_cocone_iSup {Λ : Ab} {F : 
     let f' : φ B' := ⟨f.val, hfB'⟩
     refine ⟨B', hBB'.hom, eq_zero_iff_mem.mpr (mem_of_dvd _ ⟨f', ?_⟩ (mem_map_of_mem _ ha))⟩
     exact Subtype.ext hf_val
+
+/-- The absolutely integrally closed subrings of the residue field of `q`, over `D` through `ξ`:
+the rings `B` that the value maps below are indexed by. -/
+abbrev New.Variety.ResiduePlace.Subrings {Y : PointFunctor} {D P : CommRingCat}
+    (s : Y ⟶ reprBy D) (ξ : Y.obj P) (q : Ideal P) [q.IsMaximal] :=
+  absIntegrallyClosedSubrings ((algebraMap P q.ResidueField).comp (baseRingMap s ξ).hom)
 
 section ValueMap
 
@@ -169,7 +171,7 @@ private lemma New.Variety.ResiduePlace.residueValue_apply {C : CommRingCat}
 /-- For a place `x` that is finite on `B` and kills `J`, the restriction of `residueValue x` to `B`
 kills the ideal `J B`. -/
 private lemma New.Variety.ResiduePlace.extendedIdeal_le_ker_residueValue_comp
-    {B : absIntegrallyClosedSubrings ((algebraMap P q.ResidueField).comp (baseRingMap s ξ).hom)}
+    {B : Subrings s ξ q}
     {C : CommRingCat} (x : (placesFiniteOn z J B.val).toFunctor.obj C) :
     extendedIdeal J ((algebraMap P q.ResidueField).comp (baseRingMap s ξ).hom) B ≤
       RingHom.ker ((residueValue x.val).comp (B.val.inclusion x.prop.right)) :=
@@ -184,7 +186,7 @@ of `t` to the value of `x` at `t` (`ResiduePlace.baseRingMap_valueMap_mk`). -/
 @[no_expose]
 def New.Variety.ResiduePlace.valueMap {Y : PointFunctor} {D P : CommRingCat} {s : Y ⟶ reprBy D}
     {ξ : Y.obj P} {q : Ideal P} [q.IsMaximal] (z : ValuativeLift s ξ) (J : Ideal D)
-    (B : absIntegrallyClosedSubrings ((algebraMap P q.ResidueField).comp (baseRingMap s ξ).hom)) :
+    (B : Subrings s ξ q) :
     (placesFiniteOn z J B.val).toFunctor ⟶ reprBy ((quotientFunctor J _).obj B) where
   app C := ↾fun x ↦ ⟨ofHom (lift _ ((residueValue x.val).comp (B.val.inclusion x.prop.right))
     (extendedIdeal_le_ker_residueValue_comp x))⟩
@@ -208,7 +210,7 @@ value `c`. -/
 lemma New.Variety.ResiduePlace.baseRingMap_valueMap_mk {Y : PointFunctor} {D P : CommRingCat}
     {s : Y ⟶ reprBy D} {ξ : Y.obj P} {z : ValuativeLift s ξ} {q : Ideal P} [q.IsMaximal]
     {J : Ideal D}
-    (B : absIntegrallyClosedSubrings ((algebraMap P q.ResidueField).comp (baseRingMap s ξ).hom))
+    (B : Subrings s ξ q)
     {C : CommRingCat} {x : (placesFiniteOn z J B.val).toFunctor.obj C} {t : P} {c : C}
     (ht : algebraMap P q.ResidueField t ∈ B.val) (h_graph : (t, c) ∈ placeGraph x.val.val) :
     baseRingMap (B := C) (valueMap z J B) x
@@ -228,7 +230,7 @@ lemma New.Variety.ResiduePlace.isAcyclicOver_of_mem_or_inv_mem {Λ : Ab} {Y : Po
     {D P : CommRingCat}
     [IsAbsIntegrallyClosed D] [PreValuationRing D] {s : Y ⟶ reprBy D} {ξ : Y.obj P}
     {z : ValuativeLift s ξ} {q : Ideal P} [hq : q.IsMaximal] {J : Ideal D} [hJ : J.IsPrime]
-    {B : absIntegrallyClosedSubrings ((algebraMap P q.ResidueField).comp (baseRingMap s ξ).hom)}
+    {B : Subrings s ξ q}
     (hB : ∀ x : q.ResidueField, x ∈ B.val ∨ x⁻¹ ∈ B.val)
     {v : (placesFiniteOn z J B.val).toFunctor ⟶ reprBy ((quotientFunctor J _).obj B)}
     (hv : ∀ {C : CommRingCat} {x : (placesFiniteOn z J B.val).toFunctor.obj C} {t : P} {c : C}
@@ -303,19 +305,15 @@ zero in positive degree) of the maps `v B` commute with enlarging `B`. Here
 for `B`, and `quotientFunctor J _ ⋙ locConstSpec Λ` sends `B` to the locally constant functions on
 the spectrum of `B / J B`. -/
 private lemma New.Variety.ResiduePlace.antitoneFamily_map_locConstClass_eq_of_baseRingMap_eq
-    {v : ∀ B : absIntegrallyClosedSubrings ((algebraMap P q.ResidueField).comp
-      (baseRingMap s ξ).hom),
+    {v : ∀ B : Subrings s ξ q,
       (placesFiniteOn z J B.val).toFunctor ⟶ reprBy ((quotientFunctor J _).obj B)}
-    (hv : ∀ (B : absIntegrallyClosedSubrings
-      ((algebraMap P q.ResidueField).comp (baseRingMap s ξ).hom))
+    (hv : ∀ (B : Subrings s ξ q)
       {C : CommRingCat} {x : (placesFiniteOn z J B.val).toFunctor.obj C} {t : P} {c : C}
       (ht : algebraMap P q.ResidueField t ∈ B.val), (t, c) ∈ placeGraph x.val.val →
         baseRingMap (B := C) (v B) x
           (Ideal.Quotient.mk _ ⟨algebraMap P q.ResidueField t, ht⟩) = c)
-    (h_anti : Antitone fun B : absIntegrallyClosedSubrings ((algebraMap P q.ResidueField).comp
-      (baseRingMap s ξ).hom) ↦ placesFiniteOn z J B.val)
-    (n : ℕ) {B B' : absIntegrallyClosedSubrings ((algebraMap P q.ResidueField).comp
-      (baseRingMap s ξ).hom)}
+    (h_anti : Antitone fun B : Subrings s ξ q ↦ placesFiniteOn z J B.val)
+    (n : ℕ) {B B' : Subrings s ξ q}
     (l : B ⟶ B') (f : (quotientFunctor J _ ⋙ locConstSpec Λ).obj B) :
     (TestCohomology.antitoneFamily h_anti Λ n).map l (locConstClass (mapOnTests (v B)) n f) =
       locConstClass (mapOnTests (v B')) n ((quotientFunctor J _ ⋙ locConstSpec Λ).map l f) := by
@@ -331,8 +329,7 @@ private lemma New.Variety.ResiduePlace.antitoneFamily_map_locConstClass_eq_of_ba
 /-- If `B₃` is the ring generated by `B₁` and `B₂`, the places that are finite on `B₃` are those
 that are finite on both `B₁` and `B₂`. -/
 private lemma New.Variety.ResiduePlace.placesFiniteOn_eq_inf_of_isSplitting
-    {B B₁ B₂ B₃ : absIntegrallyClosedSubrings ((algebraMap P q.ResidueField).comp
-      (baseRingMap s ξ).hom)}
+    {B B₁ B₂ B₃ : Subrings s ξ q}
     (h_split : IsSplitting B B₁ B₂ B₃) :
     placesFiniteOn z J B₃.val = placesFiniteOn z J B₁.val ⊓ placesFiniteOn z J B₂.val := by
   -- After unfolding, both sides say that the place kills `J` and is finite on `B₁` and on `B₂`.
@@ -342,8 +339,7 @@ private lemma New.Variety.ResiduePlace.placesFiniteOn_eq_inf_of_isSplitting
 /-- If every valuation ring over `B` contains `B₁` or `B₂`, then among the places that are finite on
 `B` and kill `J`, those that are finite on `B₁` or on `B₂` are dense (coefficients `Λ`). -/
 private lemma New.Variety.ResiduePlace.isCohomDense_placesFiniteOn_sup_of_isSplitting
-    {B B₁ B₂ B₃ : absIntegrallyClosedSubrings ((algebraMap P q.ResidueField).comp
-      (baseRingMap s ξ).hom)}
+    {B B₁ B₂ B₃ : Subrings s ξ q}
     (h_split : IsSplitting B B₁ B₂ B₃) :
     IsCohomDense (locConstCoeff Λ)
       (((placesFiniteOn z J B₁.val ⊔ placesFiniteOn z J B₂.val).preimage
@@ -365,19 +361,15 @@ over `B₃` the comparison map `locConstClass` is injective in degree `0` and su
 degree below `n`. Then a class `y` of degree `n` (coefficients `Λ`) over `B` whose restrictions to
 `B₁` and `B₂` come from locally constant functions comes from a locally constant function itself. -/
 private lemma New.Variety.ResiduePlace.exists_locConstClass_eq_of_isSplitting
-    {v : ∀ B : absIntegrallyClosedSubrings ((algebraMap P q.ResidueField).comp
-      (baseRingMap s ξ).hom),
+    {v : ∀ B : Subrings s ξ q,
       (placesFiniteOn z J B.val).toFunctor ⟶ reprBy ((quotientFunctor J _).obj B)}
-    (hv : ∀ (B : absIntegrallyClosedSubrings
-      ((algebraMap P q.ResidueField).comp (baseRingMap s ξ).hom))
+    (hv : ∀ (B : Subrings s ξ q)
       {C : CommRingCat} {x : (placesFiniteOn z J B.val).toFunctor.obj C} {t : P} {c : C}
       (ht : algebraMap P q.ResidueField t ∈ B.val), (t, c) ∈ placeGraph x.val.val →
         baseRingMap (B := C) (v B) x
           (Ideal.Quotient.mk _ ⟨algebraMap P q.ResidueField t, ht⟩) = c)
-    (h_anti : Antitone fun B : absIntegrallyClosedSubrings ((algebraMap P q.ResidueField).comp
-      (baseRingMap s ξ).hom) ↦ placesFiniteOn z J B.val)
-    {B B₁ B₂ B₃ : absIntegrallyClosedSubrings ((algebraMap P q.ResidueField).comp
-      (baseRingMap s ξ).hom)}
+    (h_anti : Antitone fun B : Subrings s ξ q ↦ placesFiniteOn z J B.val)
+    {B B₁ B₂ B₃ : Subrings s ξ q}
     (h_split : IsSplitting B B₁ B₂ B₃)
     (h_exact : IsMayerVietorisExact (quotientFunctor J _ ⋙ locConstSpec Λ)
       h_split.lt_left.le h_split.lt_right.le h_split.left_le h_split.right_le)
@@ -456,8 +448,7 @@ lemma New.Variety.ResiduePlace.exists_isAcyclicOver_placesFiniteOn {ℓ : ℕ} [
     {D P : CommRingCat} [IsAbsIntegrallyClosed D] [PreValuationRing D] {s : Y ⟶ reprBy D}
       {ξ : Y.obj P}
     (z : ValuativeLift s ξ) (hℓ : IsUnit (ℓ : D)) {q : Ideal P} [q.IsMaximal] (J : Ideal D)
-    [J.IsPrime] (B : absIntegrallyClosedSubrings
-      ((algebraMap P q.ResidueField).comp (baseRingMap s ξ).hom)) :
+    [J.IsPrime] (B : Subrings s ξ q) :
     ∃ σ : ((placesFiniteOn z J B.val).whisker testIncl).toFunctor ⟶
         testIncl ⋙ reprBy ((quotientFunctor J _).obj B),
       IsAcyclicOver σ ⟨ZMod ℓ⟩ := by

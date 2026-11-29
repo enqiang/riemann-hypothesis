@@ -96,8 +96,6 @@ lemma finrank_crysCocycles_eq_add_neg_jumps {E : Type*} [Field E] [CMFieldWithRo
   choose s hs using coefficientEmbedding_surjective (O := O)
   choose K hK using fun φ : O →ₐ[ℤ_[ℓ]] ℂ_[ℓ] ↦
     (h_crys.exists_hasJumps φ).imp fun _ h_jumps ↦ h_jumps.2
-  -- `r σ` is an element of the Galois group with `complexEmbeddingOf e (r σ) = σ`.
-  let r : range (complexEmbeddingOf e) → Gp ℓ := rangeSplitting (complexEmbeddingOf e)
   -- Over `ℤ_ℓ` the jumps are those at all the embeddings of `O` together.
   have jumps_sum : HasJumps (overZp L.ρ) (Algebra.ofId ℤ_[ℓ] ℂ_[ℓ]) (∑ φ, K φ) := fun u ↦ by
     simpa [← h_crys.sum_jump_eq_jump_overZp.1 u, count_sum'] using
@@ -110,20 +108,22 @@ lemma finrank_crysCocycles_eq_add_neg_jumps {E : Type*} [Field E] [CMFieldWithRo
     -- Both sides are `g` applied to the values of `s φ` and `s ψ`, and `g` is injective.
     rw [← hs φ, ← hs ψ]
     simpa [coefficientEmbedding, ext_iff] using h_eq
-  -- `σ ↦ complexEmbeddingOf e (r σ * g)` permutes the embeddings of the place.
+  -- Left translation by `g⁻¹` permutes the cosets. Under the embedding equivalence this
+  -- sends the embedding represented by `q.out⁻¹` to the one represented by `q.out⁻¹ * g`.
+  let emb := h_group.cosetEquivEmbeddings
+  let := Fintype.ofEquiv _ emb.symm
   have sum_J (g : Gp ℓ) :
-      ∑ σ, J (complexEmbeddingOf e (r σ * g)) = ∑ σ : range (complexEmbeddingOf e), J σ := by
-    let perm (σ : range (complexEmbeddingOf e)) : range (complexEmbeddingOf e) :=
-      ⟨complexEmbeddingOf e (r σ * g), r σ * g, rfl⟩
-    refine (Function.Injective.bijective_of_finite (f := perm) fun σ τ ↦ ?_).sum_comp (J ·)
-    simp [perm, r, Subtype.ext_iff, ← apply_rangeSplitting, h_group.complexEmbeddingOf_eq_iff]
-  -- Sum the jumps at `coefficientEmbedding O (r σ * s φ)` first over `φ`, then over `σ`; there are
-  -- `𝒥.toGp.range.index` embeddings `σ` and `finrank ℤ_[ℓ] O` embeddings `φ`.
+      ∑ q : Gp ℓ ⧸ 𝒥.toGp.range, J (complexEmbeddingOf e (q.out⁻¹ * g)) =
+        ∑ σ : range (complexEmbeddingOf e), J σ := by
+    refine Fintype.sum_equiv ((MulAction.toPerm g⁻¹).trans emb) _ _ fun q ↦ ?_
+    change _ = J (emb (g⁻¹ • q))
+    simp [emb, h_group.cosetEquivEmbeddings_smul]
+  -- Sum over the coefficient embeddings first, then over the cosets.
   have double_count :
       𝒥.toGp.range.index • ∑ φ, K φ = finrank ℤ_[ℓ] O • ∑ σ : range (complexEmbeddingOf e), J σ :=
-    calc _ = ∑ σ, ∑ φ, K (coefficientEmbedding O (r σ * s φ)) := by
-          simp [sum_K, h_group.index_eq_card_range]
-      _ = ∑ φ, ∑ σ, K (coefficientEmbedding O (r σ * s φ)) := sum_comm
+    calc _ = ∑ q : Gp ℓ ⧸ 𝒥.toGp.range, ∑ φ, K (coefficientEmbedding O (q.out⁻¹ * s φ)) := by
+          simp [sum_K, Subgroup.index]
+      _ = ∑ φ, ∑ q : Gp ℓ ⧸ 𝒥.toGp.range, K (coefficientEmbedding O (q.out⁻¹ * s φ)) := sum_comm
       _ = _ := by simp [K_eq, sum_J, card_algHom_eq_finrank]
   -- Multiplied by `[O : ℤ_ℓ]`, the ranks become ranks over `ℤ_ℓ`. There `crysCocycles.finrank_eq`
   -- gives the rank of `L` plus the index times the number of negative jumps, which `double_count`
@@ -491,7 +491,7 @@ embeddings `g : O → ℂ_ℓ` such that `g ζ` is the Teichmüller root of unit
 * `h_jumps`: either the negative members of all `U g` and `U' g` are at most `-h / 2` and at most
   `μ` jumps of `L` at each `g` lie in `[-η, η]`, or every `U' g` lies in `[-η, 0]`;
 * `2 b < ℓ (v + 1)`, `v < h³` and `2 v < (K + 1) Q`;
-* `h_gap`: `ℓ` divides no nonzero integer within `6 (2 (v + 1) + η + W)` of `0` or `± a`.
+* `h_gap`: `ℓ` divides no nonzero integer within `2 (2 (v + 1) + η + W)` of `0` or `± a`.
 
 Then the defect of `L` for the class of `U`, the length of the crystalline cocycles modulo those
 orthogonal, under cup products, to the crystalline cocycles of the lattices in the class, normalised
@@ -511,7 +511,7 @@ lemma New.Selmer.normLength_dualDefect_le_of_noMultipleNear {ℓ : ℕ} [ThePrim
     (h_jumps : HasFewLowJumps L h μ η U U' ∨ ∀ g : O →ₐ[ℤ_[ℓ]] ℂ_[ℓ], U' g ⊆ Icc (-η : ℤ) 0)
     (h_loss : 2 * b < ℓ * (v + 1)) (hv : v < h ^ 3) (hK : 2 * v < K * Q + Q)
     (h_gap : ∀ i : k.Letter,
-      NoMultipleNear ℓ (6 * (2 * (v + 1) + η + W)) (if T i then b + δ else G + δ : ℕ))
+      NoMultipleNear ℓ (2 * (2 * (v + 1) + η + W)) (if T i then b + δ else G + δ : ℕ))
     {y : NNReal} (hy : (3200 * (finrank O L * (K * m)) + 33 * (μ * v) : ℕ) ≤ y) :
     O.normLength (dualDefect (InClass ⊤ ⊥ U) L) ≤ Γ.overGp.toGp.range.index * y := by
   have ⟨hQ_pos, (hQ : 99 * (Q * Q + (W + 1) * Q + Q + W + m) ≤ h), (hG : 99 * h ^ 3 ≤ G),
@@ -521,7 +521,7 @@ lemma New.Selmer.normLength_dualDefect_le_of_noMultipleNear {ℓ : ℕ} [ThePrim
       (if T i then b + δ else G + δ) + W + η ≤ (ℓ - 3) * (2 * (v + 1)) := by
     grw [ite_le_sup, mul_left_comm, tsub_mul]
     omega
-  have h_far (i : k.Letter) : 6 * (2 * (v + 1) + η + W) < if T i then b + δ else G + δ := by
+  have h_far (i : k.Letter) : 2 * (2 * (v + 1) + η + W) < if T i then b + δ else G + δ := by
     split_ifs <;> omega
   -- The two bounds of `dualDefect_eq_zero_and_dualDefect_le`, for the length `2 (v + 1)`. The
   -- defect vanishes if `U` and `U'` avoid `[-2 (v + 1), 0)` or `U'` lies in `[-η, 0]`. If at most
@@ -647,6 +647,7 @@ lemma New.Selmer.normLength_dualDefect_le_of_crystallineSizes {ℓ : ℕ} [hp : 
     obtain ⟨-, he_one : k.e = 1, -⟩ := h_un
     rw [← h_chart.e_mul_f_eq_index, he_one, one_mul]
   exact normLength_dualDefect_le_of_noMultipleNear h_sizes h_un h_seven h_index ζ h_open hL
-    h_winU h_winU' h_jumps h_loss (not_le.1 hv) hK (fun i ↦ h_gap (theta (k.letterTeich i))) hy
+    h_winU h_winU' h_jumps h_loss (not_le.1 hv) hK
+    (fun i y hy₀ h_near ↦ h_gap (theta (k.letterTeich i)) y hy₀ (by omega)) hy
 
 end CrystallineBound

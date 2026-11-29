@@ -5,7 +5,10 @@ public import Mathlib.NumberTheory.NumberField.Discriminant.Basic
 public import Mathlib.RingTheory.DedekindDomain.Different
 import Mathlib.NumberTheory.NumberField.Discriminant.Different
 import Mathlib.RingTheory.Ideal.Int
+import TauCeti.NumberTheory.NumberField.ComplexConjugation.MaximalRealSubfield
+import TauCeti.RingTheory.Norm.Quadratic
 public import Lib.Adelic.Adeles.AdditiveCharacter
+import TauCeti.RingTheory.DedekindDomain.Different.Basic
 
 /-!
 # Embeddings, differents and the maximal real subfield of a CM field
@@ -94,10 +97,9 @@ lemma one_le_rootDiscr : 1 ≤ rootDiscr K := by
   rw [rootDiscr_def, Int.cast_abs]
   exact one_le_rpow h_one (by positivity)
 
-/-- The root discriminant `|disc K| ^ (1 / [K : ℚ])` of a totally complex field is positive. -/
-lemma rootDiscr_pos : 0 < rootDiscr K := by
-  rw [rootDiscr_def]
-  exact rpow_pos_of_pos (by simp [discr_ne_zero]) _
+/-- The root discriminant `|disc K| ^ (1 / [K : ℚ])` of a number field is positive. -/
+lemma rootDiscr_pos : 0 < rootDiscr K :=
+  zero_lt_one.trans_le (one_le_rootDiscr K)
 
 /-- For a totally complex number field `K` with `r` infinite places and root discriminant `rd`,
 the absolute discriminant is `(rd ^ r) ^ 2`. -/
@@ -122,31 +124,15 @@ variable {E : Type*} [Field E] [NumberField E] [IsCMField E]
 lemma mem_maximalRealSubfield_iff_star_eq {x : E} : x ∈ maximalRealSubfield E ↔ star x = x :=
   (complexConj_eq_self_iff E x).symm
 
-open scoped Classical in
-/-- The automorphisms of a CM field over its maximal real subfield are the identity and complex
-conjugation. -/
-lemma pair_complexConj_eq_univ :
-    ({1, complexConj E} : Finset (E ≃ₐ[maximalRealSubfield E] E)) = univ :=
-  eq_univ_of_card _ <| by rw [card_pair (complexConj_ne_one E).symm, ← Nat.card_eq_fintype_card,
-    IsGalois.card_aut_eq_finrank, IsQuadraticExtension.finrank_eq_two]
-
-lemma complexConj_apply_eq_star (x : E) : complexConj E x = star x := rfl
-
 /-- The trace from a CM field `E` to its maximal real subfield is `x + x̄`. -/
 lemma trace_maximalRealSubfield_eq_add_star (x : E) :
-    (trace (maximalRealSubfield E) E x : E) = x + star x := by
-  classical
-  refine (trace_eq_sum_automorphisms (K := maximalRealSubfield E) x).trans ?_
-  rw [← pair_complexConj_eq_univ, sum_pair (complexConj_ne_one E).symm, AlgEquiv.one_apply,
-    complexConj_apply_eq_star]
+    (trace (maximalRealSubfield E) E x : E) = x + star x :=
+  IsQuadraticExtension.algebraMap_trace_eq_add _ E (complexConj_ne_one E) x
 
 /-- The norm from a CM field `E` to its maximal real subfield is `x * x̄`. -/
 lemma norm_maximalRealSubfield_eq_mul_star (x : E) :
-    (Algebra.norm (maximalRealSubfield E) x : E) = x * star x := by
-  classical
-  refine (norm_eq_prod_automorphisms (maximalRealSubfield E) x).trans ?_
-  rw [← pair_complexConj_eq_univ, prod_pair (complexConj_ne_one E).symm, AlgEquiv.one_apply,
-    complexConj_apply_eq_star]
+    (Algebra.norm (maximalRealSubfield E) x : E) = x * star x :=
+  algebraMap_norm_eq_mul_complexConj x
 
 /-- If `x` lies in the trace dual of the integers of the CM field `E` over those of its maximal
 real subfield, then `(y - ȳ) * x` is an algebraic integer for every integer `y` of `E`. -/
@@ -171,21 +157,17 @@ all finite places. -/
 lemma differentIdeal_eq_top_of_add_star_eq_one {i β : 𝓞 E} (hi_sq : i * i = -1)
     (hi_star : star i = -i) (hβ : β + star β = 1) :
     differentIdeal (𝓞 (maximalRealSubfield E)) (𝓞 E) = ⊤ := by
-  -- For `y = i β` the number `y - ȳ = i` is a unit. It lies in the different, the inverse of the
-  -- trace dual, because it multiplies the trace dual into the integers.
+  -- The element `i = i * β - star (i * β)` is a unit and sends the trace dual into the integers.
   have h_sub : i * β - star (i * β) = i := by
     rw [star_mul', hi_star]
     linear_combination i * hβ
-  have hi_mem : (i : E) ∈
-      IsLocalization.coeSubmodule E (differentIdeal (𝓞 (maximalRealSubfield E)) (𝓞 E)) := by
-    rw [coeSubmodule_differentIdeal _ (maximalRealSubfield E), mem_div_iff_forall_mul_mem]
-    intro x hx
-    have h_int : IsIntegral ℤ (i * x) := by
-      simpa only [h_sub] using isIntegral_sub_star_mul_of_mem_traceDual (i * β) hx
-    exact mem_one.2 ⟨⟨i * x, h_int⟩, rfl⟩
-  obtain ⟨j, hj_mem, hj_eq⟩ := (IsLocalization.mem_coeSubmodule E _).1 hi_mem
-  obtain rfl : j = i := RingOfIntegers.coe_injective hj_eq
-  exact Ideal.eq_top_of_isUnit_mem _ hj_mem (.of_mul_eq_one (-j) (by simp [hi_sq]))
+  have hi_mem : i ∈ differentIdeal (𝓞 (maximalRealSubfield E)) (𝓞 E) := by
+    refine (TauCeti.mem_differentIdeal_iff_forall_mem_traceDual
+      (K := maximalRealSubfield E) (L := E)).2 fun x hx ↦ ?_
+    have h_int : IsIntegral ℤ (x * i) := by
+      simpa only [h_sub, mul_comm] using isIntegral_sub_star_mul_of_mem_traceDual (i * β) hx
+    exact mem_one.2 ⟨⟨x * i, h_int⟩, rfl⟩
+  exact Ideal.eq_top_of_isUnit_mem _ hi_mem (.of_mul_eq_one (-i) (by simp [hi_sq]))
 
 /-- A CM field that contains a primitive root of unity of order `5040` has trivial different over
 its maximal real subfield. -/

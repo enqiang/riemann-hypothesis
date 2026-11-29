@@ -191,33 +191,8 @@ lemma abelianLift_artinMap_eq_one_iff (a : (𝔸f K)ˣ) :
   let P : Subgroup Kˣ := ⨅ φ : K →+* ℝ, (Units.posSubgroup ℝ).comap (Units.map φ)
   have h_mem_P (x : Kˣ) : x ∈ P ↔ IsTotallyPositive x.val := mem_iInf
   let W : Subgroup (𝔸f K)ˣ := P.map principalIdele ⊔ (Units.map (adeleNorm K L)).range
-  -- `W` is open: an idele `b` near `1` is a unit everywhere and `χ` kills its local symbols,
-  -- so it is a norm.
-  have h_norms_closed :
-      IsClosed ((idelesUnitOff ∅).map (Units.map (adeleNorm K L)) : Set (𝔸f K)ˣ) :=
-    (isCompact_idelesUnitOff_empty.image (by fun_prop)).isClosed
-  have hW_open : IsOpen (W : Set (𝔸f K)ˣ) := by
-    refine isOpen_of_mem_nhds _
-      ((eventually_artinAt_eq_one χ).mono fun b ⟨hb_unit, hb_loc⟩ ↦ mem_sup_right ?_)
-    -- The norms of the unit ideles form a closed group, so it suffices to treat the ideles with a
-    -- single component of `b` (`mem_of_locIdele_mem`). Such a component, killed by `χ`, is the
-    -- local norm of some `y` (`exists_localNorm_of_abelianLift_artinAt`), and `y` is a unit
-    -- because its norm is.
-    apply map_le_range _ (idelesUnitOff ∅)
-    apply mem_of_locIdele_mem h_norms_closed
-    intro v
-    obtain ⟨w, rfl⟩ : ∃ w : FinPlace L, w.below K = v :=
-      FinPlace.comap_surjective (algebraMap K L) v
-    obtain ⟨y, hy_norm⟩ : ∃ y : (LocField w)ˣ, localNorm K w y = ideleAt (w.below K) b :=
-      exists_localNorm_of_abelianLift_artinAt (hb_loc (w.below K))
-    -- The norm of `y` has absolute value one, as `b` is a unit at every place.
-    have h_norm_one : ‖(localNorm K w y).val‖ = 1 ↔ ‖(ideleAt (w.below K) b).val‖ = 1 := by
-      rw [hy_norm]
-    have hy_unit : Valued.v y.val = 1 := by
-      simpa [mem_idelesUnitOff.mp hb_unit, ideleAt, le_antisymm_iff] using h_norm_one
-    refine ⟨locIdele w y, locIdele_mem_idelesUnitOff hy_unit, ?_⟩
-    rw [← hy_norm]
-    exact adeleNorm_locIdele w y
+  have hW_open : IsOpen (W : Set (𝔸f K)ˣ) :=
+    isOpen_mono le_sup_right (isOpen_range_finite_idele_norm K L)
   have hW_pos (x : Kˣ) (hx : IsTotallyPositive x.val) : principalIdele x ∈ W :=
     mem_sup_left ⟨x, (h_mem_P x).mpr hx, rfl⟩
   have hW_norm (y : (𝔸f L)ˣ) : Units.map (adeleNorm K L) y ∈ W := mem_sup_right ⟨y, rfl⟩

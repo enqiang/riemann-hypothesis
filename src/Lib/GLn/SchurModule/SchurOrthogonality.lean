@@ -15,7 +15,6 @@ import Lib.DiscreteSeries.Haar.TotalMass
 import Lib.GLn.SchurModule.GramMatrix
 import Lib.GLn.SchurModule.WeylKernel
 import Lib.General.LinearAlgebra.MinorProducts
-import Lib.Shimura.ComplexTheta.AppellHumbertData
 
 /-!
 # Algebraic representations of GL(n) on unitary groups: Schur orthogonality
@@ -90,6 +89,12 @@ s on coordinate vectors of weight κ, acting by the matrices `New.conjWeylMatrix
 def conjWeylRep : Representation ℂ (Φ → USign s) (WeylIndex n κ → ℂ) :=
   toLinAlgEquiv'.toMonoidHom.comp (conjWeylMatrix κ e)
 
+/-- The representation `New.conjWeylRep` acts on a coordinate vector as multiplication by the matrix
+`New.conjWeylMatrix`. -/
+lemma conjWeylRep_apply (x : Φ → USign s) (v : WeylIndex n κ → ℂ) :
+    conjWeylRep κ e x v = conjWeylMatrix κ e x *ᵥ v :=
+  rfl
+
 /-! ### Highest vector and Harish-Chandra parameter -/
 
 /-- For an integer vector l and an index i, the number of indices j with l_j > l_i. -/
@@ -113,6 +118,16 @@ necessarily `decreasingPosition (l w) i`, the number of `j` with `l w i < l w j`
 def IsHCParam : Prop :=
   ∀ w : Φ,
     (l w).Injective ∧ ∀ i : n, ∃ p < Fintype.card n, l w i = hcParameter κ e (Fintype.card n) w p
+
+omit [DecidableEq n] in
+/-- A bijection with `Fin k` that numbers the entries of `l` in decreasing order gives their
+decreasing positions. The entries strictly above `l i` correspond to the positions before `e i`. -/
+lemma decreasingPosition_eq_of_bijective {l : n → ℤ} {k : ℕ} {e : n → Fin k}
+    (he : e.Bijective) (h_order : ∀ i j, l i < l j ↔ e j < e i) (i : n) :
+    decreasingPosition l i = e i := by
+  classical
+  rw [decreasingPosition, ← Fin.card_Iio (e i)]
+  exact card_bijective e he (by simp [h_order])
 
 variable {κ}
 
@@ -186,7 +201,7 @@ lemma star_highestVector : star (highestVector κ l) = highestVector κ l := by
 
 /-- The form `gramForm` is hermitian: swapping the arguments conjugates the value. -/
 lemma conj_gramForm (ξ η : WeylIndex n κ → ℂ) : conj (gramForm ξ η) = gramForm η ξ :=
-  star_dotProduct_mulVec_comm weylGramOver_posDef.1 ξ η
+  weylGramOver_posDef.1.star_dotProduct_mulVec_comm ξ η
 
 open ComplexOrder in
 /-- The Gram form is non-degenerate: a vector is determined by its pairings with all vectors. -/

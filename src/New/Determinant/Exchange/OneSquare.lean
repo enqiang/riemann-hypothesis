@@ -186,8 +186,12 @@ lemma exists_integrable_kernel_bound {A : Space E n' s'} {U₁ : Space E n₁ s�
     rintro ⟨⟨g₁, g₂⟩, z⟩
     have h_height₂ : 0 ≤ U₂.height g₂ := by simp [le_of_lt]
     have h_height : 0 ≤ (U₁.sum U₂).height (G.sum (g₁, g₂)) := by simp [le_of_lt]
+    have h_sum : (U₁.sum U₂).height (G.sum (g₁, g₂)) ≤ U₁.height g₁ * U₂.height g₂ := by
+      rw [height_sum]
+      exact max_le (le_mul_of_one_le_right (height_pos g₁).le (one_le_height g₂))
+        (le_mul_of_one_le_left h_height₂ (one_le_height g₁))
     have h_K : ‖K v (G.sum (g₁, g₂)) z‖ ≤ |C| * m * (U₁.height g₁ * U₂.height g₂) ^ B := by
-      grw [hK_le v _ z hv, le_abs_self C, height_sum_le]
+      grw [hK_le v _ z hv, le_abs_self C, h_sum]
     simp only [F, norm_mul, Circle.norm_coe, one_mul]
     calc
       _ ≤ ‖φ₁ g₁‖ * ‖φ₂ g₂‖ * (|C| * m * (U₁.height g₁ * U₂.height g₂) ^ B) := by gcongr
@@ -551,6 +555,26 @@ lemma exists_integral_upIntegrand_eq_mul_integral_lift {ν₀ : I → AutChar E}
   obtain ⟨h_arrow, -⟩ := h₂.isArrow (S := U₂) (T := A) (Ψ := Pi.single x.toCols₂ 1) i
   exact h_arrow.integral_mul_formLift_swap (h₂.isArrow_swap i) f₂ _
 
+omit [WeilData E] [Fintype n'] [DecidableEq n'] in
+/-- If a finite adelic element `u` of `U(M)` scales the data of two composable arrows `K₁ : S → M`
+and `K₂ : M → T` by `c₁` and `c₂`, then the composition of their theta lifts scales by `c₂ * c₁`. -/
+lemma formLift_comp_eq_smul {X₁ X₂ : Type*} [NormedAddCommGroup X₁] [NormedSpace ℂ X₁]
+    [CompleteSpace X₁] [NormedAddCommGroup X₂] [NormedSpace ℂ X₂] [CompleteSpace X₂]
+    {S : Space E n₁ s₁} {M : Space E n s} {T : Space E n₂ s₂}
+    {K₁ : ThetaKernel X₁ S M} {K₂ : ThetaKernel X₂ M T}
+    {e₁ : GInf E s₁ → ℂ} {e : GInf E s → ℂ} {e₂ : GInf E s₂ → ℂ}
+    {φ₁ φ₁' : X₁} {φ₂ φ₂' : X₂} (h₁ : IsArrow K₁ e₁ e φ₁) (h₂ : IsArrow K₂ e e₂ φ₂)
+    {u : Gf E n} {c c₁ c₂ : ℂ} (hω₁ : K₁.ω ((1, 1), 1, u) φ₁ = c₁ • φ₁')
+    (hω₂ : K₂.ω ((1, u), 1, 1) φ₂ = c₂ • φ₂') (hc : c₂ * c₁ = c) :
+    formLift K₂ e e₂ φ₂ ∘ₗ formLift K₁ e₁ e φ₁ =
+      c • (formLift K₂ e e₂ φ₂' ∘ₗ formLift K₁ e₁ e φ₁') := by
+  ext1 f
+  have h_first := h₁.formRep_formLift_of_eq_smul hω₁ f
+  have h_second := h₂.formRep_formLift_of_eq_smul hω₂ (formLift K₁ e₁ e φ₁ f)
+  simp only [map_one, one_apply_eq_self] at h_first h_second
+  rw [h_first, map_smul, smul_smul, hc] at h_second
+  exact h_second
+
 /-- Let `U₁`, `U₂`, `A` be hermitian spaces, `I` a set and, for `i` in `I`, let `(a₁ i, b₁ i)`,
 `(a₂ i, b₂ i)` be the characters of `[U(1)]` on the pairs `(U₁, A)`, `(U₂, A)`. Let these pairs be
 edges `e₁ → e` and `ē₂ → ē` (`IsPairEdge`): with the real data of the polynomials `P₁`, `P₂`, theta
@@ -568,26 +592,12 @@ lemma pairTransposedLift_comp_pairLift_mul (h₁ : IsPairEdge a₁ b₁ e₁ e P
         pairLift U₁ A (a₁ i) (b₁ i) P₁ (Pi.single (g.val * x).toCols₁ 1) e₁ e =
       χ g.val.det • (pairTransposedLift U₂ A (a₂ i) (b₂ i) P₂ (Pi.single x.toCols₂ 1) e e₂ ∘ₗ
         pairLift U₁ A (a₁ i) (b₁ i) P₁ (Pi.single x.toCols₁ 1) e₁ e) := by
-  -- Translate the lifted form by the inverse of an integral point `k` of `U(A)` with residue `g`.
-  ext1 f
-  let k : Gf E n' := liftMod g
-  let lifted : A.Form e := pairLift U₁ A (a₁ i) (b₁ i) P₁ (Pi.single (g.val * x.toCols₁) 1) e₁ e f
-  have h_char : χ g.val.det = (a₂ i)⁻¹.val (detFin s' k) * (a₁ i)⁻¹.val (detFin s' k) := by
-    simpa using (h_tame.apply_det (s := s') (liftMod g)).symm
-  have h_first : A.formRep e k⁻¹ lifted = ((a₁ i)⁻¹.val (detFin s' k) : ℂ) •
-      pairLift U₁ A (a₁ i) (b₁ i) P₁ (Pi.single x.toCols₁ 1) e₁ e f := by
-    simpa only [map_one, one_apply_eq_self] using (h₁.isArrow i).left.formRep_formLift_of_eq_smul
-      (pairWeil_modDatum_single_mul_left U₁ A (a₁ i) (b₁ i) g x.toCols₁ _) f
-  have h_second :
-      pairTransposedLift U₂ A (a₂ i) (b₂ i) P₂ (Pi.single (g.val * x.toCols₂) 1) e e₂ lifted =
-        ((a₂ i)⁻¹.val (detFin s' k) : ℂ) •
-          pairTransposedLift U₂ A (a₂ i) (b₂ i) P₂ (Pi.single x.toCols₂ 1) e e₂
-            (A.formRep e k⁻¹ lifted) := by
-    simpa only [map_one, one_apply_eq_self] using (h₂.isArrow_swap i).formRep_formLift_of_eq_smul
-      (pairWeil_modDatum_single_mul_left U₂ A (a₂ i) (b₂ i) g x.toCols₂ _) lifted
-  rw [h_first, map_smul, smul_smul, ← h_char] at h_second
-  -- the column blocks of `g * x` are by definition `g` times those of `x`
-  exact h_second
+  -- Translate the lifted form by the inverse of an integral point of `U(A)` with residue `g`;
+  -- the column blocks of `g * x` are by definition `g` times those of `x`.
+  exact formLift_comp_eq_smul (h₁.isArrow i).left (h₂.isArrow_swap i)
+    (pairWeil_modDatum_single_mul_left U₁ A (a₁ i) (b₁ i) g x.toCols₁ _)
+    (pairWeil_modDatum_single_mul_left U₂ A (a₂ i) (b₂ i) g x.toCols₂ _)
+    (by simpa using h_tame.apply_det (s := s') (liftMod g))
 
 /-- Let `A'`, `U₁`, `U₂` be hermitian spaces, `I` a set and, for `i` in `I`, let `(b₁' i, a₁' i)`,
 `(b₂' i, a₂' i)` be the characters of `[U(1)]` on the pairs `(A', U₁)`, `(A', U₂)`. Let these pairs
@@ -607,26 +617,12 @@ lemma pairLift_comp_pairTransposedLift_mul (h₁ : IsPairEdge b₁' a₁' (star 
         pairTransposedLift A' U₁ (b₁' i) (a₁' i) P₁' (Pi.single (y * g.val).toRows₁ 1) e₁ e' =
       χ g.val.det • (pairLift A' U₂ (b₂' i) (a₂' i) P₂' (Pi.single y.toRows₂ 1) e' e₂ ∘ₗ
         pairTransposedLift A' U₁ (b₁' i) (a₁' i) P₁' (Pi.single y.toRows₁ 1) e₁ e') := by
-  -- Translate the transposed lift of `f` by an integral point `k` of `U(A')` with residue `g`.
-  ext1 f
-  let k : Gf E n := liftMod g
-  let lifted : A'.Form e' :=
-    pairTransposedLift A' U₁ (b₁' i) (a₁' i) P₁' (Pi.single (y.toRows₁ * g.val) 1) e₁ e' f
-  have h_char : χ g.val.det = (a₂' i)⁻¹.val (detFin s k) * (a₁' i)⁻¹.val (detFin s k) := by
-    simpa using (h_tame.apply_det (s := s) (liftMod g)).symm
-  have h_first : A'.formRep e' k lifted = ((a₁' i)⁻¹.val (detFin s k) : ℂ) •
-      pairTransposedLift A' U₁ (b₁' i) (a₁' i) P₁' (Pi.single y.toRows₁ 1) e₁ e' f := by
-    simpa only [map_one, one_apply_eq_self] using (h₁.isArrow_swap i).formRep_formLift_of_eq_smul
-      (pairWeil_modDatum_single_mul_right A' U₁ (b₁' i) (a₁' i) g y.toRows₁ _) f
-  have h_second :
-      pairLift A' U₂ (b₂' i) (a₂' i) P₂' (Pi.single (y.toRows₂ * g.val) 1) e' e₂ lifted =
-        ((a₂' i)⁻¹.val (detFin s k) : ℂ) • pairLift A' U₂ (b₂' i) (a₂' i) P₂'
-          (Pi.single y.toRows₂ 1) e' e₂ (A'.formRep e' k lifted) := by
-    simpa only [map_one, one_apply_eq_self] using (h₂.isArrow i).left.formRep_formLift_of_eq_smul
-      (pairWeil_modDatum_single_mul_right A' U₂ (b₂' i) (a₂' i) g y.toRows₂ _) lifted
-  rw [h_first, map_smul, smul_smul, ← h_char] at h_second
-  -- the row blocks of `y * g` are by definition those of `y` times `g`
-  exact h_second
+  -- Translate the transposed lift by an integral point of `U(A')` with residue `g`;
+  -- the row blocks of `y * g` are by definition those of `y` times `g`.
+  exact formLift_comp_eq_smul (h₁.isArrow_swap i) (h₂.isArrow i).left
+    (pairWeil_modDatum_single_mul_right A' U₁ (b₁' i) (a₁' i) g y.toRows₁ _)
+    (pairWeil_modDatum_single_mul_right A' U₂ (b₂' i) (a₂' i) g y.toRows₂ _)
+    (by simpa using h_tame.apply_det (s := s) (liftMod g))
 
 /-- Let `A'`, `U₁`, `U₂` be hermitian spaces with signs `s`, `s₁`, `s₂`, let the characters
 `(b₁' i, a₁' i)`, `(b₂' i, a₂' i)` of `[U(1)]` be attached to the pairs `(A', U₁)`, `(A', U₂)`, and
@@ -728,6 +724,25 @@ structure IsSquare (t : ℕ) (μ : InfinitePlace E → ℤ) (𝔪 : I → Modulu
   spaceChar_mul_second (i : I) :
     (b₂ i).spaceChar (card n') * (b₂' i).spaceChar (card n) = (ν i).baseChange⁻¹
 
+variable {t : ℕ} {μ : InfinitePlace E → ℤ} {𝔪 : I → Modulus E} {ν : I → AutChar E}
+  {χ : ∀ i : I, MulChar (𝔪 i).ResidueRing ℂ}
+
+/-- The path from `U₁` through `A` to `U₂`, using the indicators of the two column blocks of `x`. -/
+noncomputable abbrev IsSquare.columnLift
+    (_square : IsSquare e e' e₁ e₂ a₁ a₂ b₁ b₂ a₁' a₂' b₁' b₂' P₁ P₂ P₁' P₂' t μ 𝔪 ν χ)
+    (A : Space E n' s') (U₁ : Space E n₁ s₁) (U₂ : Space E n₂ s₂)
+    (i : I) (x : Matrix n' (n₁ ⊕ n₂) (𝔪 i).ResidueRing) : U₁.Form e₁ →ₗ[ℂ] U₂.Form e₂ :=
+  pairTransposedLift U₂ A (a₂ i) (b₂ i) P₂ (Pi.single x.toCols₂ 1) e e₂ ∘ₗ
+    pairLift U₁ A (a₁ i) (b₁ i) P₁ (Pi.single x.toCols₁ 1) e₁ e
+
+/-- The path from `U₁` through `A'` to `U₂`, using the indicators of the two row blocks of `y`. -/
+noncomputable abbrev IsSquare.rowLift
+    (_square : IsSquare e e' e₁ e₂ a₁ a₂ b₁ b₂ a₁' a₂' b₁' b₂' P₁ P₂ P₁' P₂' t μ 𝔪 ν χ)
+    (A' : Space E n s) (U₁ : Space E n₁ s₁) (U₂ : Space E n₂ s₂)
+    (i : I) (y : Matrix (n₁ ⊕ n₂) n (𝔪 i).ResidueRing) : U₁.Form e₁ →ₗ[ℂ] U₂.Form e₂ :=
+  pairLift A' U₂ (b₂' i) (a₂' i) P₂' (Pi.single y.toRows₂ 1) e' e₂ ∘ₗ
+    pairTransposedLift A' U₁ (b₁' i) (a₁' i) P₁' (Pi.single y.toRows₁ 1) e₁ e'
+
 end Edges
 
 private lemma two_dvd_of_rank_difference {a b c t : ℕ}
@@ -766,12 +781,8 @@ theorem exists_sum_pairLift_comp_pairTransposedLift_eq_smul
     {μ : InfinitePlace E → ℤ} {𝔪 : I → Modulus E} {ν : I → AutChar E}
     {χ : ∀ i : I, MulChar (𝔪 i).ResidueRing ℂ}
     (h_square : IsSquare e e' e₁ e₂ a₁ a₂ b₁ b₂ a₁' a₂' b₁' b₂' P₁ P₂ P₁' P₂' t μ 𝔪 ν χ) :
-    let Θ (i : I) (x : Matrix n' (n₁ ⊕ n₂) (𝔪 i).ResidueRing) : U₁.Form e₁ →ₗ[ℂ] U₂.Form e₂ :=
-      pairTransposedLift U₂ A (a₂ i) (b₂ i) P₂ (Pi.single x.toCols₂ 1) e e₂ ∘ₗ
-        pairLift U₁ A (a₁ i) (b₁ i) P₁ (Pi.single x.toCols₁ 1) e₁ e
-    let Θ' (i : I) (y : Matrix (n₁ ⊕ n₂) n (𝔪 i).ResidueRing) : U₁.Form e₁ →ₗ[ℂ] U₂.Form e₂ :=
-      pairLift A' U₂ (b₂' i) (a₂' i) P₂' (Pi.single y.toRows₂ 1) e' e₂ ∘ₗ
-        pairTransposedLift A' U₁ (b₁' i) (a₁' i) P₁' (Pi.single y.toRows₁ 1) e₁ e'
+    let Θ := h_square.columnLift A U₁ U₂
+    let Θ' := h_square.rowLift A' U₁ U₂
     ∃ C : ℝ, 0 < C ∧ ∃ κ : ℂ, ∀ i : I, ∃ c : ℂ,
       ‖c‖ ^ 2 = C * lValueProd (𝔪 i).places (ν i) t ∧
       C * lValueProd (𝔪 i).places (ν i) t ≠ 0 ∧
@@ -918,12 +929,8 @@ theorem equivariant_and_exists_sum_eq_of_areMatched {E n n' n₁ n₂ : Type} [F
     {μ : InfinitePlace E → ℤ} {𝔪 : I → Modulus E} {ν : I → AutChar E}
     {χ : ∀ i : I, MulChar (𝔪 i).ResidueRing ℂ}
     (h_square : IsSquare e e' e₁ e₂ a₁ a₂ b₁ b₂ a₁' a₂' b₁' b₂' P₁ P₂ P₁' P₂' t μ 𝔪 ν χ) :
-    let Θ (i : I) (x : Matrix n' (n₁ ⊕ n₂) (𝔪 i).ResidueRing) : U₁.Form e₁ →ₗ[ℂ] U₂.Form e₂ :=
-      pairTransposedLift U₂ A (a₂ i) (b₂ i) P₂ (Pi.single x.toCols₂ 1) e e₂ ∘ₗ
-        pairLift U₁ A (a₁ i) (b₁ i) P₁ (Pi.single x.toCols₁ 1) e₁ e
-    let Θ' (i : I) (y : Matrix (n₁ ⊕ n₂) n (𝔪 i).ResidueRing) : U₁.Form e₁ →ₗ[ℂ] U₂.Form e₂ :=
-      pairLift A' U₂ (b₂' i) (a₂' i) P₂' (Pi.single y.toRows₂ 1) e' e₂ ∘ₗ
-        pairTransposedLift A' U₁ (b₁' i) (a₁' i) P₁' (Pi.single y.toRows₁ 1) e₁ e'
+    let Θ := h_square.columnLift A U₁ U₂
+    let Θ' := h_square.rowLift A' U₁ U₂
     -- (a)
     (∀ (i : I) (g : GL n' (𝔪 i).ResidueRing) (x : Matrix n' (n₁ ⊕ n₂) (𝔪 i).ResidueRing),
       Θ i (g.val * x) = χ i g.val.det • Θ i x) ∧

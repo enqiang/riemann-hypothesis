@@ -2,6 +2,7 @@ module
 
 import Mathlib.Analysis.InnerProductSpace.Trace
 import Mathlib.Dynamics.Ergodic.Action.Regular
+import TauCeti.LinearAlgebra.Matrix.Diagonal
 import TauCeti.Topology.Algebra.Group.Units
 import TauCeti.Topology.Instances.Matrix
 public import Lib.Adelic.TraceFormula.ChangingSigns
@@ -14,20 +15,18 @@ import Lib.DiscreteSeries.Haar.GramPolar
 import Lib.Weil.Periods.Grading
 
 /-!
-# Kernels of levels as forms, and unfolding of orbital integrals
+# Kernel expansions and unfolding of orbital integrals
 
-This file shows that the conjugate of the kernel of a level `K` is a form of type `e`. It expands
-the kernel of `e ⊗ (a ⋆ 1_K)` in an orthonormal basis of forms. It writes `vol K` times the trace
-on forms as the integral over `[G] = Γ \ G` of the kernel on the diagonal. It introduces classes
-of pairs (finite frame, rational matrix) and orbital integrals, and it unfolds the term of an
-irreducible characteristic polynomial into orbital integrals. It ends with triple kernels, the
-rotation of triples and the trace property of this rotation.
+This file expands the kernel of `e ⊗ (a ⋆ 1_K)` in an orthonormal basis of forms. It writes
+`vol K` times the trace on forms as the integral of the diagonal kernel over `[G] = Γ \ G`.
+Classes of pairs (finite frame, rational matrix) index the orbital integrals in the term of an
+irreducible characteristic polynomial. The file ends with triple kernels, the rotation of triples
+and the trace property of this rotation.
 
 ## Main definitions and results
 
-* `New.Space.exists_kernel_form`, `New.Space.partialKernel_convIndicator_eq_sum`: the conjugate of
-  the kernel of a level `K` is a form, and the kernel of `e ⊗ (a ⋆ 1_K)`, for `a` in the group
-  algebra of `G_f`, expands in an orthonormal basis.
+* `New.Space.partialKernel_convIndicator_eq_sum` expands the kernel of `e ⊗ (a ⋆ 1_K)` in an
+  orthonormal basis for `a` in the group algebra of `G_f`.
 * `New.Space.volume_mul_trace_eq`: the volume of the level times the trace on forms is the integral
   over `Γ \ G` of the kernel on the diagonal.
 * `New.frameClass`, `New.Space.orbitalIntegral_unfold`: classes of pairs (finite frame, rational
@@ -54,60 +53,9 @@ Known; see `Lib.Adelic.TraceFormula.TraceComparison` for sources.
 
 noncomputable section
 
-/-! ## The kernel of a level is a form -/
-
-open MeasureTheory Fintype
-
-/-- Let `e` be a cusp kernel of order `B > 8 n ^ 2` on the real group of a space `V` and `K` a
-level, that is, an open subgroup of the standard compact subgroup of `G_f`. For fixed `x` there is a
-form of type `e` (a bounded automorphic function fixed by `e`) of level `K` whose conjugate is the
-kernel `g ↦ ∑_γ (e ⊗ 1_K)(x γ g)`, the sum over the rational points. -/
-theorem New.Space.exists_kernel_form {E n : Type} [Field E] [CMType E] [Fintype n] [DecidableEq n]
-    [Nonempty n] {s : n → ℤˣ} (V : Space E n s) {e : GInf E s → ℂ} {B : ℕ} (hB : 8 * card n ^ 2 < B)
-    (he : IsCuspKernel B e) (x : G E s) (K : Subgroup (Gf E n)) [hK : IsLevel K] :
-    ∃ k : levelSpace (V.formRep e) K, ∀ g : G E s, starRingEnd ℂ (k.val g) =
-      ∑' γ : V.Γ, e (x * γ * g).1 * Set.indicator K 1 (x * γ * g).2 := by
-  classical
-  -- The conjugate is `F g = ∑_γ (e ⊗ 1_K)(g⁻¹ γ x⁻¹)`. The moduli of its terms have a bounded sum,
-  -- each term is fixed by `e`, and `F` is left invariant under `V.Γ` and of level `K`.
-  let φ : TestFunction (Gf E n) := TestFunction.indicator hK.isOpen hK.isCompact
-  let F (g : G E s) : ℂ := V.partialKernel e φ .univ g x⁻¹
-  obtain ⟨C, hC, h_bound⟩ := V.exists_tsum_enorm_kernelTerm_le_height hB φ he.decay
-  have h_height : 0 < V.height x⁻¹ := V.height_pos x⁻¹
-  have he_meas : Measurable e := he.continuous.measurable
-  have hF_bdd : IsBoundedMeasurable F :=
-    ⟨Measurable.stronglyMeasurable (by fun_prop [partialKernel]), _, fun g ↦
-      norm_tsum_le_of_tsum_enorm_le (by positivity) (h_bound .univ g x⁻¹)⟩
-  have hF_fix : realConv e F = F :=
-    V.realConv_partialKernel φ he.toIsIdempotentKernel fun g ↦ h_bound .univ g x⁻¹
-  have hF_rat : V.Γ.FixesLeft F := by
-    rintro _ ⟨ν, rfl⟩ g
-    exact V.partialKernel_ratEmbed_mul φ (fun _ ↦ .rfl) g x⁻¹
-  have hF_level : HasLevel F K := V.hasLevel_partialKernel
-    (fun u hu y ↦ by simp [φ, TestFunction.indicator, Set.indicator,
-      K.mul_mem_cancel_left (inv_mem hu)]) .univ x⁻¹
-  obtain ⟨k, hk⟩ : ∃ k : levelSpace (V.formRep e) K, k.val.val = realConv e F :=
-    exists_form_eq_realConv ⟨K, hK.isOpen⟩ hF_bdd hF_rat hF_level he.toIsIdempotentKernel
-  refine ⟨k, fun g ↦ ?_⟩
-  -- Conjugate term by term and replace `γ` by `γ⁻¹`, using `e y⁻¹ = conj (e y)`.
-  have hφ_inv (y : Gf E n) : starRingEnd ℂ (φ.val y⁻¹) = Set.indicator K 1 y := by
-    simp [φ, TestFunction.indicator, Set.indicator]
-  have h_term (γ : U V.J) :
-      starRingEnd ℂ (V.kernelTerm e φ (Set.univ.indicator 1) g γ⁻¹ x⁻¹) =
-        e (x * V.ratEmbed γ * g).1 * Set.indicator K 1 (x * V.ratEmbed γ * g).2 := by
-    rw [kernelTerm, show g⁻¹ * V.ratEmbed γ⁻¹ * x⁻¹ = (x * V.ratEmbed γ * g)⁻¹ by simp [mul_assoc],
-      Prod.fst_inv, Prod.snd_inv, he.apply_inv, map_mul, map_mul, hφ_inv, Complex.conj_conj,
-      Set.indicator_univ, Pi.one_apply, map_one, one_mul]
-  let i : U V.J ≃ V.Γ := (MonoidHom.ofInjective V.ratEmbed_injective).toEquiv
-  calc starRingEnd ℂ (k.val g) = starRingEnd ℂ (F g) := by rw [← hF_fix, ← hk]
-    _ = starRingEnd ℂ (∑' γ : U V.J, V.kernelTerm e φ (Set.univ.indicator 1) g γ⁻¹ x⁻¹) :=
-        congrArg _ ((Equiv.inv (U V.J)).tsum_eq fun γ ↦ V.kernelTerm e φ _ g γ x⁻¹).symm
-    _ = ∑' γ : V.Γ, e (x * γ * g).1 * Set.indicator K 1 (x * γ * g).2 := by
-        rw [Complex.conj_tsum, ← i.tsum_eq]
-        exact tsum_congr h_term
-
 /-! ## Orbital integrals and the comparison of traces -/
 
+open MeasureTheory Fintype
 open NumberField Measure Matrix Polynomial Module Subgroup Complex MulAction New.Variety Finset
   Equiv Real ConjAct ENNReal
 open scoped Norms.L2Operator InnerProductSpace ComplexOrder
@@ -287,11 +235,11 @@ lemma inner_kernel_form {K : Subgroup (Gf E n)} [hK : IsLevel K] (he : IsCuspKer
     _ = volume.real (K : Set (Gf E n)) * v.val.val g := by
         rw [v.val.property.realConv_eq he.integrable, hχ, mul_comm]
 
-/-- The kernel for the characteristic function of the level: if `e` is a cusp kernel of order
-`B ≥ 13 n ^ 3`, `K` a level and `b` an orthonormal basis of the forms of type `e` and level `K`,
-then `∑_γ (e ⊗ 1_K)(g⁻¹ γ g') = vol K ∑_i b_i(g) conj(b_i(g'))`. -/
+/-- The kernel for the characteristic function of the level: if `e` is a cusp kernel, `K` a level
+and `b` an orthonormal basis of the forms of type `e` and level `K`, then
+`∑_γ (e ⊗ 1_K)(g⁻¹ γ g') = vol K ∑_i b_i(g) conj(b_i(g'))`. -/
 theorem tsum_kernel_eq_sum {K : Subgroup (Gf E n)} [hK : IsLevel K] [Nonempty n]
-    (hB : 13 * card n ^ 3 ≤ B) (he : IsCuspKernel B e) {ι : Type*} [Fintype ι]
+    (he : IsCuspKernel B e) {ι : Type*} [Fintype ι]
     (b : OrthonormalBasis ι ℂ (levelSpace (V.formRep e) K)) (g g' : G E s) :
     ∑' γ : V.Γ, e (g⁻¹ * γ * g').1 * Set.indicator K 1 (g⁻¹ * γ * g').2 =
       volume.real (K : Set (Gf E n)) *
@@ -299,7 +247,7 @@ theorem tsum_kernel_eq_sum {K : Subgroup (Gf E n)} [hK : IsLevel K] [Nonempty n]
   -- The conjugate of the left side is a form `F` in `g'`; expand it in the basis.
   obtain ⟨F, hF⟩ : ∃ F : levelSpace (V.formRep e) K, ∀ g' : G E s, starRingEnd ℂ (F.val.val g') =
       ∑' γ : V.Γ, e (g⁻¹ * γ * g').1 * Set.indicator K 1 (g⁻¹ * γ * g').2 :=
-    V.exists_kernel_form (eight_mul_sq_lt_of_thirteen_mul_cube_le card_pos hB) he g⁻¹ K
+    V.exists_kernel_form he g⁻¹ K
   let ev : levelSpace (V.formRep e) K →ₗ[ℂ] ℂ :=
     { toFun v := v.val.val g', map_add' _ _ := rfl, map_smul' _ _ := rfl }
   have h_expand : ev F = ∑ i : ι, ⟪b i, F⟫_ℂ * ev (b i) := by
@@ -323,27 +271,26 @@ theorem partialKernel_convIndicator_eq_sum {K : Subgroup (Gf E n)} [hK : IsLevel
         ((V.formRep e).asAlgebraHom a (b i)).val g * starRingEnd ℂ ((b i : V.Form e).val g') := by
   classical
   -- Both sides are linear in `a`, and for a group element `h` this is the case of `1_K` at `g h`.
+  let kernel :=
+    V.partialKernelLinear (eight_mul_sq_lt_of_thirteen_mul_cube_le card_pos hB) he.decay .univ g g'
+  change kernel (convIndicator hK.isOpen hK.isCompact a) = _
   have h_add (y y' : V.Form e) : (y + y').val g = y.val g + y'.val g := rfl
   have h_smul (c : ℂ) (y : V.Form e) : (c • y).val g = c * y.val g := rfl
   induction a using MonoidAlgebra.induction_on with
   | of h =>
+    change V.partialKernel e (convIndicator hK.isOpen hK.isCompact _) .univ g g' = _
     simp only [MonoidAlgebra.of_apply, Representation.asAlgebraHom_single_one, formRep_apply]
-    rw [← V.tsum_kernel_eq_sum hB he b (g * (1, h)) g']
+    rw [← V.tsum_kernel_eq_sum he b (g * (1, h)) g']
     let i : U V.J ≃ V.Γ := (MonoidHom.ofInjective V.ratEmbed_injective).toEquiv
     have hi (γ : U V.J) : (i γ : G E s) = V.ratEmbed γ := rfl
     rw [← i.tsum_eq]
     refine tsum_congr fun γ ↦ ?_
     simp [kernelTerm, convIndicator_single, Set.indicator, hi, mul_assoc]
   | add a a' ha ha' =>
-    simp only [map_add, LinearMap.add_apply, h_add, add_mul, sum_add_distrib, mul_add]
-    rw [← ha, ← ha', partialKernel, partialKernel, partialKernel,
-      ← (V.summable_kernelTerm hB _ he.decay .univ g g').tsum_add
-        (V.summable_kernelTerm hB _ he.decay .univ g g')]
-    simp [kernelTerm, mul_add]
+    simp only [map_add, LinearMap.add_apply, h_add, add_mul, sum_add_distrib, mul_add, ha, ha']
   | smul c a ha =>
-    simp only [map_smul, LinearMap.smul_apply, h_smul, mul_assoc, ← Finset.mul_sum]
-    rw [mul_left_comm, ← ha, partialKernel, partialKernel, ← tsum_mul_left]
-    simp [kernelTerm, mul_left_comm _ c]
+    simp only [map_smul, LinearMap.smul_apply, h_smul, smul_eq_mul, mul_assoc, ← Finset.mul_sum]
+    rw [ha, mul_left_comm]
 
 /-- Let `e` be a cusp kernel of order `B ≥ 13 n ^ 3`, `K` a level, and `T` an operator that acts as
 the element `a` of the group algebra on the forms of type `e` and level `K`. Then `vol K` times the
@@ -452,16 +399,13 @@ lemma row_mul_eq_smul_of_commute {A t : Matrix n n ℂ} {k : (Matrix n n ℂ)ˣ}
         (diagonal (Pi.single i 1) * (k : Matrix n n ℂ)) := by
   -- `k t k⁻¹` commutes with `diagonal d`, so its `i`-th row vanishes off the diagonal.
   let M : Matrix n n ℂ := k * t * k⁻¹.val
-  have h_comm : diagonal d * M = M * diagonal d := by
-    simpa only [M, mul_assoc] using ((hk.mul_left ht).mul_left hk.units_inv_symm_left).eq.symm
-  have h_off (b : n) (hb : b ≠ i) : M i b = 0 := by
-    have h_entry : d i * M i b = M i b * d b := by simpa using congrFun₂ h_comm i b
-    simpa [mul_comm (d i), d.injective.eq_iff, hb.symm] using h_entry
+  have h_comm : Commute M (diagonal d) := (hk.mul_left ht).mul_left hk.units_inv_symm_left
+  have h_diag := (TauCeti.isDiag_of_commute_diagonal d.injective h_comm.symm).diagonal_diag
   have h_row : diagonal (Pi.single i 1) * M = M i i • diagonal (Pi.single i 1) := by
-    ext a b
-    obtain rfl | ha := eq_or_ne a i
-    · obtain rfl | hb := eq_or_ne b a <;> simp [*, Ne.symm]
-    · simp [ha, diagonal_apply]
+    rw [← h_diag, diagonal_mul_diagonal, ← diagonal_smul]
+    congr 1
+    ext j
+    by_cases hji : j = i <;> simp [hji]
   calc diagonal (Pi.single i 1) * k.val * t = diagonal (Pi.single i 1) * M * k.val := by
         simp only [M, mul_assoc, Units.inv_mul, mul_one]
     _ = M i i • (diagonal (Pi.single i 1) * k.val) := by rw [h_row, smul_mul_assoc]
@@ -473,19 +417,13 @@ lemma abs_log_norm_mul_sub_le {Q : Matrix n n ℂ} (hQ : Q ≠ 0) (w : InfiniteP
     (a b : GInf E s) :
     |‖Q * ((a * b) w : Matrix n n ℂ)‖.log - ‖Q * (a w : Matrix n n ℂ)‖.log| ≤
       ‖(b w : Matrix n n ℂ)‖ := by
-  -- One side follows from `log r ≤ r`; the other too, as `b⁻¹` has the same norm as `b`.
-  have h_le (a b : GInf E s) :
-      ‖Q * ((a * b) w).val.val‖.log - ‖Q * (a w).val.val‖.log ≤ ‖(b w).val.val‖ := by
-    have h_pos (c : GInf E s) : 0 < ‖Q * (c w).val.val‖ :=
-      norm_pos_iff.2 ((c w).val.isUnit.mul_left_eq_zero.ne.2 hQ)
-    calc _ = (‖Q * ((a * b) w).val.val‖ / ‖Q * (a w).val.val‖).log :=
-          (log_div (h_pos _).ne' (h_pos _).ne').symm
-      _ ≤ ‖Q * ((a * b) w).val.val‖ / ‖Q * (a w).val.val‖ := log_le_self (by positivity)
-      _ ≤ ‖(b w).val.val‖ := by
-          rw [div_le_iff₀' (h_pos a)]
-          simpa [mul_assoc] using norm_mul_le (Q * (a w).val.val) (b w).val.val
-  refine abs_sub_le_iff.2 ⟨h_le a b, .trans_eq ?_ (U.norm_inv (b w))⟩
-  simpa using h_le (a * b) b⁻¹
+  let N (z : GInf E s) : ℝ := ‖Q * (z w : Matrix n n ℂ)‖
+  have N_pos (z : GInf E s) : 0 < N z :=
+    norm_pos_iff.2 ((z w).val.isUnit.mul_left_eq_zero.ne.2 hQ)
+  refine (abs_log_sub_le_of_mul_le N_pos (C := fun z : GInf E s ↦ ‖(z w : Matrix n n ℂ)‖) ?_
+    (fun z ↦ U.norm_inv (z w)) a b).trans (Real.log_le_self (norm_nonneg _))
+  intro x y
+  simpa [N, mul_assoc] using norm_mul_le (Q * (x w).val.val) (y w).val.val
 
 /-- The measure on triples `(x, y, u)`, with `x` in `G` modulo the rational centraliser of `γ` and
 `y`, `u` in the real group. -/

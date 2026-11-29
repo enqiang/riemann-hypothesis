@@ -5,6 +5,7 @@ public import Lib.CM.FormalGroup.IntegralParameter
 public import Lib.CM.Integrality.TorsionValues
 import Lib.CM.GoodReduction
 import Lib.General.Algebra.SeriesBounds
+import TauCeti.Analysis.SpecialFunctions.Elliptic.Uniformization
 
 /-!
 # The integrality principle in one variable
@@ -88,11 +89,8 @@ lemma exists_eq_theta_pow_mul_eval (hf : f ∈ C.sections m) :
       simp [C.monomialSection_eq _ z hz, mul_comm, mul_assoc]
 
 lemma exists_translatedX_eq (c : ℂ) : ∃ z : ℂ, z + C.t ∉ C.Λ ∧ C.translatedX z = c := by
-  let a : ℂ := c + C.weierstrassP C.t
-  obtain ⟨b, hb⟩ : ∃ b : ℂ, b ^ 2 = 4 * a ^ 3 - C.g₂ * a - C.g₃ :=
-    IsSepClosed.exists_pow_nat_eq _ 2
-  obtain ⟨w, hw, hw_eq, -⟩ := C.exists_weierstrassP_eq_of_cubic a b hb
-  exact ⟨w - C.t, by simpa using hw, by simp [translatedX, hw_eq, a]⟩
+  obtain ⟨w, hw, hw_eq⟩ := C.periodPair.exists_weierstrassP_eq (c + C.weierstrassP C.t)
+  exact ⟨w - C.t, by simpa using hw, by simp [translatedX, hw_eq]⟩
 
 /-- If an even function `f` is `θ ^ m (P₀(x) + y P₁(x))` off `t + Λ`, where `x = translatedX` and
 `y = translatedY`, then `P₁ = 0`. -/
@@ -208,7 +206,40 @@ lemma exists_norm_coeff_le_norm_eval {n : ℕ} (F : Fin n → Polynomial ℂ) :
   rw [MvPolynomial.coeff_uniqueAlgEquiv_symm, Finsupp.single_eq_same, h_eval] at h_le
   exact h_le
 
+/-- Let `f z = θ z ^ m · F z` whenever `z + t ∉ Λ`, and let `‖ιₚ (f z)‖ ≤ h(z) ^ m` for all `z`,
+where `h` is the naive height `max (‖ιₚ (σ z)‖, ‖ιₚ (θ z)‖)`. At a point `w` with `w + t ∉ Λ` at
+which `x = translatedX` is integral, the height is `‖ιₚ (θ w)‖` (as `σ² = x θ²`), so `F w` is
+integral. -/
+lemma norm_le_one_of_norm_le_naiveHeight_pow {F : ℂ → ℂ}
+    (h_eq : ∀ z : ℂ, z + C.t ∉ C.Λ → f z = C.θ z ^ m * F z)
+    (h_le : ∀ z : ℂ, ‖ιₚ (f z)‖ ≤ C.naiveHeight z ^ m) {w : ℂ} (hw : w + C.t ∉ C.Λ)
+    (hx : ‖ιₚ (C.translatedX w)‖ ≤ 1) : ‖ιₚ (F w)‖ ≤ 1 := by
+  have h_sq : ‖ιₚ (C.σ w)‖ ^ 2 ≤ ‖ιₚ (C.θ w)‖ ^ 2 := by
+    rw [← norm_pow, ← map_pow, C.sigma_sq_eq_translatedX_mul_theta_sq hw, map_mul, norm_mul,
+      map_pow, norm_pow]
+    exact mul_le_of_le_one_left (by positivity) hx
+  have h_height : C.naiveHeight w = ‖ιₚ (C.θ w)‖ :=
+    max_eq_right ((pow_le_pow_iff_left₀ (norm_nonneg _) (norm_nonneg _) two_ne_zero).1 h_sq)
+  have hθ : 0 < ‖ιₚ (C.θ w)‖ ^ m :=
+    pow_pos (norm_pos_iff.2 ((map_ne_zero ιₚ).2 (mt C.theta_eq_zero_iff.1 hw))) m
+  have h_bound : ‖ιₚ (C.θ w)‖ ^ m * ‖ιₚ (F w)‖ ≤ ‖ιₚ (C.θ w)‖ ^ m * 1 := by
+    simpa only [h_eq w hw, map_mul, norm_mul, map_pow, norm_pow, h_height, mul_one]
+      using h_le w
+  exact le_of_mul_le_mul_left h_bound hθ
+
 variable [PrimeSevenModEight d]
+
+/-- Where `x = translatedX` is integral, so is `y = translatedY`: it is a root of the Weierstrass
+equation `y² + a₁ x y = x³ + x`, whose coefficients are integral. -/
+lemma norm_translatedY_le_one {z : ℂ} (hz : z + C.t ∉ C.Λ) (hx : ‖ιₚ (C.translatedX z)‖ ≤ 1) :
+    ‖ιₚ (C.translatedY z)‖ ≤ 1 := by
+  have hx_mem : ιₚ (C.translatedX z) ∈ valRingCp p := hx
+  refine norm_le_of_sq_add_mul_eq (u := ιₚ C.a₁ * ιₚ (C.translatedX z))
+    (v := ιₚ (C.translatedX z) ^ 3 + ιₚ (C.translatedX z)) ?_ ?_ ?_
+  · exact mul_mem C.norm_a₁_le_one hx_mem
+  · rw [one_pow]
+    exact add_mem (pow_mem hx_mem 3) hx_mem
+  · simpa only [map_add, map_mul, map_pow] using congrArg ιₚ (C.weierstrass_equation hz)
 
 /-- Let `C` be a CM lattice for a prime `d ≡ 7 mod 8`, with point `t` of order two, and let
 `ιₚ : ℂ → ℂ_p` be a `p`-adic place. Suppose `f z = θ z ^ m (P₀(x z) + y z · P₁(x z))` whenever
@@ -249,21 +280,9 @@ lemma norm_coeff_le_one_of_norm_le_naiveHeight_pow {P₀ P₁ : Polynomial ℂ}
   have hz_neg : -z + C.t ∉ C.Λ := by rwa [← theta_eq_zero_iff, theta_neg, theta_eq_zero_iff]
   -- Where `x` is integral and finite, the height is `‖ιₚ θ‖`, so the bracket is integral.
   let F (w : ℂ) : ℂ := P₀.eval (C.translatedX w) + C.translatedY w * P₁.eval (C.translatedX w)
-  have hF {w : ℂ} (hw : w + C.t ∉ C.Λ) (hx : ‖ιₚ (C.translatedX w)‖ ≤ 1) : ‖ιₚ (F w)‖ ≤ 1 := by
-    have h_sq : ‖ιₚ (C.σ w)‖ ^ 2 ≤ ‖ιₚ (C.θ w)‖ ^ 2 := by
-      rw [← norm_pow, ← map_pow, C.sigma_sq_eq_translatedX_mul_theta_sq hw, map_mul, norm_mul,
-        map_pow, norm_pow]
-      exact mul_le_of_le_one_left (by positivity) hx
-    have h_height : C.naiveHeight w = ‖ιₚ (C.θ w)‖ :=
-      max_eq_right ((pow_le_pow_iff_left₀ (norm_nonneg _) (norm_nonneg _) two_ne_zero).1 h_sq)
-    have hθ : 0 < ‖ιₚ (C.θ w)‖ ^ m :=
-      pow_pos (norm_pos_iff.2 ((map_ne_zero ιₚ).2 (mt C.theta_eq_zero_iff.1 hw))) m
-    have h_bound : ‖ιₚ (C.θ w)‖ ^ m * ‖ιₚ (F w)‖ ≤ ‖ιₚ (C.θ w)‖ ^ m * 1 := by
-      simpa only [h_eq w hw, map_mul, norm_mul, map_pow, norm_pow, h_height, mul_one]
-        using h_le w
-    exact le_of_mul_le_mul_left h_bound hθ
-  have hFz : ‖ιₚ (F z)‖ ≤ 1 := hF hz hc
-  have hFz_neg : ‖ιₚ (F (-z))‖ ≤ 1 := hF hz_neg (by rwa [translatedX_neg])
+  have hFz : ‖ιₚ (F z)‖ ≤ 1 := C.norm_le_one_of_norm_le_naiveHeight_pow h_eq h_le hz hc
+  have hFz_neg : ‖ιₚ (F (-z))‖ ≤ 1 :=
+    C.norm_le_one_of_norm_le_naiveHeight_pow h_eq h_le hz_neg (by rwa [translatedX_neg])
   -- The difference of the brackets at `z` and `-z` is `x' P₁(x)`, and `x'² = Q(x)` is a unit.
   have h_deriv : ‖ιₚ (deriv C.translatedX z)‖ = 1 := by
     have h_sq : ‖ιₚ (deriv C.translatedX z)‖ ^ 2 = 1 := by
@@ -278,13 +297,7 @@ lemma norm_coeff_le_one_of_norm_le_naiveHeight_pow {P₀ P₁ : Polynomial ℂ}
       exact sub_mem (mem_valRingCp.2 hFz) (mem_valRingCp.2 hFz_neg)
     rwa [map_mul, norm_mul, h_deriv, one_mul] at h_mul
   -- The coordinate `y` is integral, as a root of the cubic equation, so `P₀(x)` is integral.
-  have hy : ‖ιₚ (C.translatedY z)‖ ≤ 1 := by
-    refine norm_le_of_sq_add_mul_eq (u := ιₚ C.a₁ * ιₚ (C.translatedX z))
-      (v := ιₚ (C.translatedX z) ^ 3 + ιₚ (C.translatedX z)) ?_ ?_ ?_
-    · exact mul_mem ha₁ hc_mem
-    · rw [one_pow]
-      exact add_mem (pow_mem hc_mem 3) hc_mem
-    · simpa only [map_add, map_mul, map_pow] using congrArg ιₚ (C.weierstrass_equation hz)
+  have hy : ‖ιₚ (C.translatedY z)‖ ≤ 1 := C.norm_translatedY_le_one hz hc
   have h₀ : ‖ιₚ (P₀.eval (C.translatedX z))‖ ≤ 1 := by
     have h_sum : ιₚ (P₀.eval (C.translatedX z)) + ιₚ (C.translatedY z) *
         ιₚ (P₁.eval (C.translatedX z)) ∈ valRingCp p := by

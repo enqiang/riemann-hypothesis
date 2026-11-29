@@ -7,6 +7,7 @@ public import New.Spanning.Unfolding.PoincareSeries
 public import New.UpperBound.Seesaw.EdgePairEvaluation
 public import New.UpperBound.Size.ShortColumns
 import Lib.General.Groups.IndexOfProduct
+import Lib.SiegelWeil.Mass
 import New.Spanning.Unfolding.Climbing
 import New.Spanning.Unfolding.ReducedGroups
 
@@ -139,7 +140,7 @@ lemma card_besselSystem_le_add_pow (v : D.Φ) :
     v).exists_conj_rep_eq_schur
   have h_degree : D.columnCount v 1 ≤ D.a := by by_cases hv : v ∈ D.aPlaces <;>
                                                   simp [columnCount, hv]
-  have one_lt_k : 1 < D.k := D.nat_le_of_hasLogBound
+  have one_lt_k : 1 < D.k := (D.nat_le_of_hasLogBound : 2 ≤ D.k)
   have h_row (i : ℕ) (_ : 0 < i) (hi_lt : i < Fintype.card (D.X 0)) :
       D.columnCount v i = if i = 1 then D.columnCount v 1 else 0 := by
     rw [D.card_X₀] at hi_lt
@@ -468,8 +469,6 @@ theorem card_mul_card_classes_mul_prod_le :
       rw [← D.prod_unitSphereMass_mul_div_eq]
       exact D.card_sq_mul_mass_mul_prod_le
 
--- Keeps definitional checks from unfolding the finite sums.
-seal Finset.univ in
 /-- For the filling data of admissible data `D`, the scaled Siegel constant `|S̄| |Ū| n_X c_S` is at
 most `(1 + b⁻⁹)` times the main second moment `(n_X d)² / (deg mass_r)` times
 `deg c^f / vol^n (cov Λ / d)²`. Here `S̄` is the reduced image of the Bessel subgroup `besselS`,
@@ -494,10 +493,6 @@ lemma scaledSiegelConst_le : D.filling.scaledSiegelConst ≤
     rw [volÔ_eq]
     positivity [rootDiscr_pos D.E]
   have N_pos : (0 : ℝ) < D.N := mod_cast D.N_prime.pos
-  have h_rank : ∑ a ∈ range D.ϱ, (a + (D.k + 1) + a) = D.ϱ * (D.ϱ + D.k) := by
-    induction D.ϱ with
-    | zero => simp
-    | succ n ih => grind [sum_range_succ]
   have h_covolume : D.filling.unipotentCovolume * D.filling.frameScaleProd =
       D.filling.unipotentOrder / (D.N ^ D.k) ^ D.f / volÔ D.E ^ (D.ϱ * (D.ϱ + D.k)) *
         √√|NumberField.discr D.E| ^ D.ϱ := by
@@ -507,7 +502,7 @@ lemma scaledSiegelConst_le : D.filling.scaledSiegelConst ≤
       ring
     -- The factor `frameScaleProd` cancels from the definition of the covolume.
     rw [Filling.unipotentCovolume, div_mul_cancel₀ _ D.filling.frameScaleProd_pos.ne', Shape.k,
-      card_X₀, h_rank, div_pow]
+      card_X₀, sum_unipotent_row_exponents, div_pow]
     rw [h_order]
     rfl
   have h_siegel : D.filling.siegelConst = (∏ v : D.Φ, D.frameMass v) *
@@ -613,7 +608,18 @@ lemma abs_log_mainSecondMoment_div_identitySecondMoment_sub_le :
       |D.f * (D.m - 1) * (D.ϱ * log (D.M * D.rootDisc / 2 / π) + log (√D.rootDisc / 2 / π)) -
       D.m * ∑ v : D.Φ, log (D.weight v)| ≤ D.f * D.k * D.logB / 4 - (log (1 + D.b⁻¹ ^ 9) +
         D.m * (D.m * ∑ v : D.Φ, log (D.weight v) + D.f * D.r * D.x⁻¹) + D.f * D.k * √D.logB) :=
-    le_sub_iff_add_le.mpr D.le_of_hasLogBound
+    -- The default `h_exp` tactic (`scale_arith`) splits all the `max` cases and times out here.
+    le_sub_iff_add_le.mpr (D.le_of_hasLogBound (h_exp := by
+      clear_aux_decl
+      clear * - D
+      obtain ⟨⟨_, _, _, _⟩, _, _, _, _, _⟩ := New.Data.scale_inequalities' D
+      simp only [Bool.false_eq_true, ↓reduceIte, ← max_add_add_right, ← max_add_add_left,
+        ← max_sub_sub_right, Nat.cast_ofNat, max_lt_iff]
+      and_intros
+      all_goals
+        try simp only [max_def]
+        try split_ifs
+      all_goals linarith))
   rw [mainSecondMoment_div_identitySecondMoment_eq, h_order]
   simp only [eq_tsub_of_add_eq D.r_add_one] at *
   -- Expand the logarithms and the sums: `sum_range_sub` telescopes the mass terms, and

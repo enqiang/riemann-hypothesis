@@ -5,7 +5,7 @@ public import Lib.SiegelWeil.SingularForms.CentreCoefficients
 public import Lib.Weil.MixedModel.AdaptedSplitting
 import Lib.Adelic.Unitary.WeakApproximation
 import Lib.Cohomology.Etale.Basic
-import Lib.Shimura.ComplexTheta.AppellHumbertData
+import Lib.General.Measure.QuadricDisintegration
 
 /-!
 # Singular forms governed by unimodular coefficients
@@ -131,11 +131,9 @@ lemma map_conjugate_selfAdjoint {a : GL Unit (𝔸 E)}
       ENNReal.ofReal (ideleAbs ((star a).det ^ Fintype.card Unit * a.det))⁻¹ • μ.prod μ :=
     map_addHaar_eq_smul_of_semiconj _ e h_semiconj (by fun_prop)
       (volume_map_mul_mul_adele a (star a))
-  refine Measure.ext fun s _ ↦ (ENNReal.pow_right_strictMono two_ne_zero).injective ?_
-  calc μ.map conj s ^ 2 = (μ.prod μ).map (Prod.map conj conj) (s ×ˢ s) := by
-        rw [sq, ← prod_prod, map_prod_map] <;> fun_prop
-    _ = (ENNReal.ofReal (ideleAbs a.det)⁻¹ • μ) s ^ 2 := by
-      simp [h_prod, sq, mul_mul_mul_comm _ (μ _)]
+  apply eq_smul_of_prod_self_eq_sq_smul
+  rw [map_prod_map _ _ (by fun_prop) (by fun_prop), h_prod]
+  simp [sq]
 
 end LineRadical
 
@@ -269,11 +267,8 @@ radical is the element whose parameter is multiplied by the adele that is 1 on S
 elsewhere. -/
 lemma closurePart_radicalCentre (M : Matrix p p (𝔸 E)) :
     closurePart S (D.radicalCenter M) = D.radicalCenter (idemAdele S.conjClosure • M) := by
-  apply ext_adeleMatrix
-  simp only [adeleMatrix_closurePart, adeleMatrix_radicalCenter, conjTranspose_smul,
-    star_idemAdele_conjClosure,
-    Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_assoc, smul_add, Matrix.mul_smul, smul_mul]
-  module
+  simpa only [radicalCenter, AddChar.coe_mk, smul_zero, smul_comm (idemAdele S.conjClosure)] using
+    closurePart_radicalElement (S := S) (D := D) 0 (-toAdele (j * 2 : E) • M)
 
 /-! ### Fourier coefficients -/
 
@@ -404,9 +399,7 @@ lemma AgreesOnClosure.closurePart_self (g : G E s) : AgreesOnClosure S D (closur
 /-- A point supported on `S ∪ S̄` fixes the frame of `D` off `S ∪ S̄`. -/
 lemma mem_frameStabilizer_of_mem_supportedOn {g : Gf E n} (hg : g ∈ supportedOn n S) :
     ((1, g) : G E s) ∈ D.frameStabilizer (1 - idemAdele S.conjClosure) := by
-  have hg_on : componentOn n S g = g :=
-    eq_of_supportedOn componentOn_mem_supportedOn hg (by simp +contextual)
-  simpa [closurePart, Prod.map, hg_on] using
+  simpa [closurePart, Prod.map, componentOn_eq_self hg] using
     (AgreesOnClosure.closurePart_self (S := S) (D := D) (1, g)).mem_frameStabilizer
 
 /-- If `X`, `Y` agree with `g`, `k` on `S ∪ S̄` and fix the frame of `D` elsewhere, then `X * Y`

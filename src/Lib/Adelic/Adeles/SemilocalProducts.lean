@@ -5,8 +5,10 @@ import Mathlib.RingTheory.Coalgebra.CoassocSimps
 import Mathlib.Topology.Connected.Separation
 import Mathlib.Topology.MetricSpace.Ultra.TotallySeparated
 import TauCeti.NumberTheory.NumberField.Countable
-public import Lib.SiegelWeil.Mass
 public import Lib.Adelic.Adeles.LocalFactors
+public import Lib.Adelic.Adeles.StrongApproximation
+public import Lib.General.NumberTheory.EmbeddingsAndDifferent
+import Lib.Adelic.Adeles.IdeleModulus
 import Lib.Adelic.Reduction.FirstMinimumShortBases
 
 /-!
@@ -128,10 +130,12 @@ noncomputable def adeleOfLocal : LocProd P →ₙ+* 𝔸f E where
     by_cases h : w ∈ P <;> simp [h]
 
 open scoped Classical in
+/-- Component evaluation of the adele embedding `adeleOfLocal P y` at a finite place `w`. -/
 lemma adeleOfLocal_apply (y : LocProd P) (w : FinPlace E) :
     adeleOfLocal P y w = if h : w ∈ P then y ⟨w, h⟩ else 0 :=
   rfl
 
+/-- The semilocal adele inclusion map `adeleOfLocal P` is continuous. -/
 @[fun_prop]
 lemma continuous_adeleOfLocal : Continuous (adeleOfLocal P) := by
   classical
@@ -142,10 +146,12 @@ lemma continuous_adeleOfLocal : Continuous (adeleOfLocal P) := by
   exact (continuous_inclusion (R := LocField) (by simp)).comp
     (continuous_rng_of_principal.2 h_components)
 
+/-- Evaluation across the chosen finite places `evalPlaces P` is continuous. -/
 @[fun_prop]
 lemma continuous_evalPlaces : Continuous (evalPlaces P) :=
   continuous_pi fun w ↦ continuous_evalAt w.val
 
+/-- Projecting `adeleOfLocal P x` to the places in `P` recovers `x`. -/
 @[simp]
 lemma evalPlaces_adeleOfLocal (x : LocProd P) : evalPlaces P (adeleOfLocal P x) = x :=
   funext fun w ↦ dite_eq_left w.prop
@@ -191,10 +197,12 @@ lemma mem_integralOff {x : 𝔸f E} :
     x ∈ integralOff S ↔ ∀ w : FinPlace E, w ∉ S → v (x w) ≤ 1 := by
   simp [integralOff, IsDedekindDomain.HeightOneSpectrum.mem_adicCompletionIntegers]
 
+/-- The subgroup `integralOff S` of finite adeles integral outside `S` is open. -/
 lemma isOpen_integralOff : IsOpen (integralOff S : Set (𝔸f E)) :=
   AddSubgroup.isOpen_mono (H₁ := (Ô E).toAddSubgroup) (H₂ := (integralOff S).toAddSubgroup)
     (fun _ hx ↦ (mem_integralOff S).2 fun w _ ↦ mem_Ô.1 hx w) isOpen_Ô
 
+/-- Extending `x : LocProd S` by zero lies in `integralOff S`. -/
 @[simp]
 lemma adeleOfLocal_mem_integralOff (x : LocProd S) : adeleOfLocal S x ∈ integralOff S :=
   (mem_integralOff S).2 fun w hw ↦ by simp [adeleOfLocal_apply, hw]
@@ -381,6 +389,7 @@ lemma sqrt_genIndex_le_prod_norm [IsTotallyComplex E] [PlaceEmbedding E] {y : E}
 abbrev _root_.Finset.StarStable [IsCMField E] : Prop := Fact (∀ w ∈ S, star w ∈ S)
 
 variable {S} in
+/-- If `S` is stable under conjugation and `w ∈ S`, then `star w ∈ S`. -/
 lemma star_mem_of_starStable [IsCMField E] [hS : S.StarStable] {w : FinPlace E} (hw : w ∈ S) :
     star w ∈ S :=
   hS.out w hw
@@ -397,6 +406,7 @@ instance : StarRing (LocProd S) :=
       obtain ⟨y, rfl⟩ : ∃ y : 𝔸f E, evalPlaces S y = x := ⟨_, evalPlaces_adeleOfLocal S x⟩
       simp [funext_iff, ← finAdele_star_apply]
 
+/-- Complex conjugation commutes with `evalPlaces S` on finite adeles. -/
 @[simp]
 lemma star_evalPlaces (x : 𝔸f E) : star (evalPlaces S x) = evalPlaces S (star x) := rfl
 

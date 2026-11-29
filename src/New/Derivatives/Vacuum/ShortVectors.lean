@@ -3,6 +3,7 @@ module
 import Mathlib.Algebra.GroupWithZero.Submonoid.CancelMulZero
 import Mathlib.Algebra.Order.Star.Int
 import Mathlib.Data.Rat.Cast.OfScientific
+import TauCeti.Algebra.Ring.GeomSum
 public import New.Reduction.Data.AdmissibleData
 import New.Reduction.Data.Magnitudes
 
@@ -139,33 +140,14 @@ lemma exists_cyclotomic_different_factor {R : Type*} [CommRing R] [IsDomain R] [
       _ = r := hr_eq.symm
       _ ≤ N := hr_lt.le
   have hM_primes : ∀ p ∈ N.primeFactors, p ∣ M ↔ p ≠ l := by
-    intro p hp
-    obtain ⟨hp_prime, hp_dvd, -⟩ := Nat.mem_primeFactors.1 hp
-    constructor
-    · rintro hpM rfl
-      exact hl_ndvd_M hpM
-    · intro hp_ne
-      have hp_r : p ∣ r := by
-        rw [hN_eq] at hp_dvd
-        exact (hp_prime.dvd_mul.1 hp_dvd).resolve_left
-          fun h ↦ hp_ne ((Nat.prime_dvd_prime_iff_eq hp_prime hl_prime).1 h)
-      rw [hr_eq] at hp_r
-      exact (hp_prime.dvd_mul.1 hp_r).resolve_left fun h ↦
-        hp_ne ((Nat.prime_dvd_prime_iff_eq hp_prime hl_prime).1 (hp_prime.dvd_of_dvd_pow h))
+    grind [Nat.Prime.dvd_mul, Nat.prime_eq_prime_of_dvd_pow, Nat.prime_dvd_prime_iff_eq]
   -- Differentiate `X ^ N - 1 = (X ^ r - 1) * Φ_N(X) * q(X)` at `ζ` and multiply by `ζ`.
   have h_root : (cyclotomic N R).eval ζ = 0 := hζ.isRoot_cyclotomic hN_pos
   have h_deriv_N :
       (N : R) = (ζ ^ r - 1) * (cyclotomic N R).derivative.eval ζ * (q.eval ζ * ζ) := by
-    have h_eq := congrArg (fun f : R[X] ↦ f.derivative.eval ζ * ζ) hq
-    simp only [derivative_sub, derivative_X_pow, derivative_one, sub_zero, eval_mul, eval_sub,
-      eval_one, eval_C, eval_pow, eval_X, derivative_mul, eval_add, h_root, zero_mul, mul_zero,
-      add_zero, zero_add] at h_eq
-    have h_pow : ζ ^ (N - 1) * ζ = 1 := by
-      rw [← pow_succ, Nat.sub_add_cancel hN_pos, hζ.pow_eq_one]
-    calc (N : R) = (N : R) * (ζ ^ (N - 1) * ζ) := by rw [h_pow, mul_one]
-      _ = (N : R) * ζ ^ (N - 1) * ζ := by ring
-      _ = (ζ ^ r - 1) * (cyclotomic N R).derivative.eval ζ * (q.eval ζ * ζ) := by
-          rw [h_eq]; ring
+    have hz : ((X ^ r - 1) * cyclotomic N R).eval ζ = 0 := by simp [h_root]
+    simpa [derivative_mul, h_root, mul_assoc] using
+      natCast_eq_eval_derivative_mul hN_ne hζ.pow_eq_one hz hq
   -- Expand `Φ_M(X ^ l) = Φ_{M l}(X) * Φ_M(X)` by `l ^ a` and differentiate at `ζ`.
   have hN_fac : M * l * l ^ a = N := by rw [hN_eq, hr_eq]; ring
   have h_exp_eq : expand R (l ^ a * l) (cyclotomic M R) =
@@ -202,28 +184,17 @@ lemma exists_cyclotomic_different_factor {R : Type*} [CommRing R] [IsDomain R] [
       h1.trans (mul_dvd_mul_left (M : R) (mul_dvd_mul_left _ h_dvd_exp))
     simpa [mul_assoc, mul_left_comm, mul_comm] using h2
   obtain ⟨V, hV_eq⟩ := h_dvd_N
-  have hV_dvd_M : V ∣ (M : R) := by
-    refine ⟨q.eval ζ * ζ, ?_⟩
-    have h_mul : (N : R) * (V * (q.eval ζ * ζ)) = (N : R) * (M : R) := by
-      calc (N : R) * (V * (q.eval ζ * ζ))
-          = (N : R) * V * (q.eval ζ * ζ) := by ring
-        _ = (cyclotomic N R).derivative.eval ζ * (ζ ^ r - 1) * M * (q.eval ζ * ζ) := by
-            rw [← hV_eq]
-        _ = ((ζ ^ r - 1) * (cyclotomic N R).derivative.eval ζ * (q.eval ζ * ζ)) * (M : R) := by
-            ring
-        _ = (N : R) * (M : R) := by rw [← h_deriv_N]
-    exact (mul_left_cancel₀ (Nat.cast_ne_zero.2 hN_ne) h_mul).symm
+  have hV_dvd_M : V ∣ (M : R) :=
+    ⟨q.eval ζ * ζ, mul_left_cancel₀ (Nat.cast_ne_zero.2 hN_ne)
+      (by linear_combination (q.eval ζ * ζ) * hV_eq + (M : R) * h_deriv_N)⟩
   exact ⟨r, M, hM_le, hN_eq, hM_primes, V, hV_dvd_M, hV_eq⟩
 
 /-- Every prime factor of `q₁ = P.q₁ s` divides `n = (d + 1) / 4`, so `q₁ ∣ n ^ q₁`. -/
 private lemma q₁_dvd_pow_q₁ : P.q₁ s ∣ ((P.d + 1) / 4) ^ P.q₁ s := by
-  refine (Nat.dvd_iff_prime_pow_dvd_dvd _ _).2 fun p k hp h_dvd ↦ ?_
-  obtain rfl | hk_pos := k.eq_zero_or_pos
-  · exact one_dvd _
-  have hk_le : k ≤ P.q₁ s :=
-    (Nat.lt_pow_self hp.one_lt).le.trans (Nat.le_of_dvd (NeZero.pos _) h_dvd)
-  exact pow_dvd_pow_of_dvd_of_le
-    (P.dvd_d_add_one_div_four_of_dvd_q₁ hp ((dvd_pow_self p hk_pos.ne').trans h_dvd)) hk_le
+  have hn : (P.d + 1) / 4 ≠ 0 := by grind [P.sixty_four_lt_d]
+  refine (Nat.dvd_pow_self_iff (NeZero.ne _) hn).2 fun p hp ↦ ?_
+  obtain ⟨h_prime, h_dvd, -⟩ := Nat.mem_primeFactors.1 hp
+  exact h_prime.mem_primeFactors (P.dvd_d_add_one_div_four_of_dvd_q₁ h_prime h_dvd) hn
 
 /-- Since `n = (d + 1) / 4` is nilpotent modulo `q₁`, the quadratic polynomial `n y² + y + 1` has
 a root `z < q₁` modulo `q₁`. -/
@@ -231,12 +202,13 @@ private lemma exists_quad_congr_mod_q₁ :
     ∃ z < P.q₁ s, ∃ e : ℕ, ((P.d + 1) / 4) * z ^ 2 + z + 1 = P.q₁ s * e := by
   set N : ℕ := P.q₁ s
   set n : ℕ := (P.d + 1) / 4
+  have hn : IsNilpotent (n : ZMod N) :=
+    ⟨N, by rw [← Nat.cast_pow, (ZMod.natCast_eq_zero_iff _ N).2 q₁_dvd_pow_q₁]⟩
   -- The map `y ↦ n * y ^ 2 + y` on `ZMod N` is injective because `1 + n * (a + b)` is a unit.
   have h_inj : Function.Injective fun y : ZMod N ↦ (n : ZMod N) * y ^ 2 + y := by
     intro a b hab
-    have h_nilp : IsNilpotent ((n : ZMod N) * (a + b)) :=
-      ⟨N, by rw [mul_pow, ← Nat.cast_pow, (ZMod.natCast_eq_zero_iff _ N).2 q₁_dvd_pow_q₁, zero_mul]⟩
-    have h_unit : IsUnit ((n : ZMod N) * (a + b) + 1) := h_nilp.isUnit_add_one
+    have h_unit : IsUnit ((n : ZMod N) * (a + b) + 1) :=
+      ((Commute.all _ _).isNilpotent_mul_right hn).isUnit_add_one
     have h_fac : ((n : ZMod N) * (a + b) + 1) * (a - b) = 0 := by linear_combination hab
     exact sub_eq_zero.1 (h_unit.mul_left_cancel (by simpa using h_fac))
   obtain ⟨y, hy⟩ := Finite.surjective_of_injective h_inj (-1 : ZMod N)
@@ -424,20 +396,11 @@ theorem exists_isTightFrame_coprime (P : Parameters) (s : ℕ) :
       have h_prod_sum :
           (∑ j : Fin (r ℓ), γ ^ j.val) * (∑ i : Fin ℓ.val, (γ ^ r ℓ) ^ i.val) =
             if σ = τ then (N : ℂ) else 0 := by
-        have h_bij :
-            ∑ m : Fin N, γ ^ m.val =
-              (∑ j : Fin (r ℓ), γ ^ j.val) * (∑ i : Fin ℓ.val, (γ ^ r ℓ) ^ i.val) := by
-          let eN : Fin ℓ.val × Fin (r ℓ) ≃ Fin N :=
-            finProdFinEquiv.trans (finCongr (hN_eq ℓ).symm)
-          rw [← eN.sum_comp, Fintype.sum_prod_type, Finset.sum_mul, Finset.sum_comm]
-          refine Finset.sum_congr rfl fun j _ ↦ ?_
-          rw [Finset.mul_sum]
-          refine Finset.sum_congr rfl fun i _ ↦ ?_
-          have hval : (eN (i, j)).val = r ℓ * i.val + j.val := by
-            simp [eN, finProdFinEquiv, add_comm, mul_comm]
-          rw [hval, pow_add, pow_mul, mul_comm]
-        rw [← h_bij]
-        simpa [γ, mul_pow, map_pow] using h_zeta_frame
+        calc
+          _ = ∑ m : Fin N, γ ^ m.val := by
+            simp_rw [Fin.sum_univ_eq_sum_range]
+            rw [← TauCeti.geom_sum_range_mul, ← hN_comm]
+          _ = _ := by simpa [γ, mul_pow, map_pow] using h_zeta_frame
       set W : ℂ := (1 - quadGen P.d + (n : ℂ) * (z : ℂ)) * (M ℓ : ℂ) / (N : ℂ)
       have h_αβ : α * β' = γ ^ r ℓ := by simp [α, β', γ, a, mul_pow, map_pow]
       have h_inner :

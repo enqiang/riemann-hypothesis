@@ -346,11 +346,10 @@ lemma frameLength_pos (z : GL n (𝔸 E)) {ξ : n → E} (hξ : ξ ≠ 0) : 0 < 
   -- If the length vanishes, so does `ξ = z (z⁻¹ ξ)` at the infinite places.
   refine lt_of_not_ge fun h_le ↦ hξ (funext fun i ↦ ?_)
   obtain ⟨w⟩ : Nonempty (InfinitePlace E) := inferInstance
-  have h_coord (j : n) : ((z⁻¹.val *ᵥ toAdele ∘ ξ) j).1 w = 0 :=
-    norm_le_zero_iff.1 ((norm_apply_le_frameLength z ξ w j).trans h_le)
-  have h_frame : ((z.val *ᵥ z⁻¹.val *ᵥ toAdele ∘ ξ) i).1 w = 0 := by
-    rw [mulVec, dotProduct, fst_sum, Finset.sum_apply]
-    exact Finset.sum_eq_zero fun j _ ↦ by simp [-coe_units_inv, h_coord j]
+  have h_coord : evalInf w ∘ (z⁻¹.val *ᵥ toAdele ∘ ξ) = 0 :=
+    funext fun j ↦ norm_le_zero_iff.1 ((norm_apply_le_frameLength z ξ w j).trans h_le)
+  have h_frame := (evalInf w).map_mulVec z.val (z⁻¹.val *ᵥ toAdele ∘ ξ) i
+  rw [h_coord, mulVec_zero] at h_frame
   simpa using h_frame
 
 /-- Let `b` be triangular for the weight `wt` (`b k l = 0` if `wt l < wt k`) and `X * b` unitary, so
@@ -632,17 +631,6 @@ theorem _root_.New.exists_basis_frameLength_le_two_zpow (y : GL n (𝔸 E)) :
 open MeasureTheory ENNReal Set
 
 /-! ### Counting rational points -/
-
-/-- The sum over all tuples `x : n → α` of the product of the `f (x i)` is at most the product over
-`n` of the sums of `f`. -/
-lemma tsum_prod_le_prod_tsum {α : Type*} (f : α → ℝ≥0∞) :
-    ∑' x : n → α, ∏ i : n, f (x i) ≤ ∏ _ : n, tsum f := by
-  classical
-  refine tsum_le_of_sum_le' bot_le fun s ↦ ?_
-  -- a finite set of tuples lies in the product of its projections, over which the sum factors
-  have h_sub : s ⊆ piFinset (fun i ↦ s.image (eval i)) := fun x hx ↦
-    mem_piFinset.2 fun i ↦ mem_image_of_mem (eval i) hx
-  grw [h_sub, ← prod_univ_sum, sum_le_tsum]
 
 open Pointwise in
 /-- Let `box` be the set of adelic vectors with entries of size at most `1` at infinity and

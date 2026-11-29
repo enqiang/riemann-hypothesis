@@ -285,12 +285,15 @@ A weaker form of Hadamard's inequality as in Horn and Johnson, omitting the equa
 lemma New.hadamard_det_inequality {k : ℕ} {z : Matrix (Fin k) (Fin k) ℂ} (hz : z.PosSemidef) :
     ‖z.det‖ ≤ ∏ i : Fin k, ‖z i i‖ := by
   obtain ⟨A, rfl⟩ := posSemidef_iff_eq_conjTranspose_mul_self.1 hz
-  have hdiag (i : Fin k) : ‖WithLp.toLp 2 (Aᵀ i)‖ ^ 2 = ‖(Aᴴ * A) i i‖ := by
-    simp [EuclideanSpace.norm_sq_eq, Matrix.mul_apply, Complex.conj_mul',
-      ← Complex.ofReal_pow, ← Complex.ofReal_sum,
-      abs_of_nonneg (Finset.sum_nonneg fun j _ ↦ sq_nonneg ‖A j i‖)]
-  simpa [det_mul, Complex.norm_conj, ← sq, ← Finset.prod_pow, hdiag] using
-    pow_le_pow_left₀ (norm_nonneg _) (norm_det_le_prod_norm_toLp Aᵀ) 2
+  let v (i : Fin k) : EuclideanSpace ℂ (Fin k) := WithLp.toLp 2 (Aᵀ i)
+  have h_gram : gram ℂ v = Aᴴ * A := by
+    have h_coords :
+        (Matrix.of fun i j : Fin k ↦ (EuclideanSpace.basisFun (Fin k) ℂ).repr (v j) i) = A := by
+      ext i j
+      simp [v]
+    simpa only [h_coords] using gram_eq_conjTranspose_mul (EuclideanSpace.basisFun (Fin k) ℂ) v
+  rw [← h_gram, ← Complex.re_eq_norm.mpr (posSemidef_gram ℂ v).det_nonneg]
+  simpa [gram_apply, inner_self_eq_norm_sq_to_K] using re_det_gram_le_prod_norm_sq (𝕜 := ℂ) v
 
 end FischerInequality
 
@@ -320,21 +323,15 @@ lemma alternatingMap_eq_sum_minors [Fintype I] [LinearOrder I]
     (f : (I → R) [⋀^Fin k]→ₗ[R] R) (X : Matrix I (Fin k) R) :
     f (fun a : Fin k ↦ X.col a) = ∑ S : Set.powersetCard I k,
       (X.submatrix (enumSubset S) id).det * f fun a : Fin k ↦ Pi.single (enumSubset S a) 1 := by
-  -- Apply the linear map `φ` induced by `f` to the exterior product `v` of the columns, expanded
-  -- in the standard basis of the exterior power.
-  let φ : ⋀[R]^k (I → R) →ₗ[R] R := exteriorPower.alternatingMapLinearEquiv f
-  let v : ⋀[R]^k (I → R) := exteriorPower.ιMulti R k fun a ↦ X.col a
-  let B : Module.Basis (Set.powersetCard I k) R (⋀[R]^k (I → R)) :=
-    (Pi.basisFun R I).exteriorPower k
-  have h_coord (S : Set.powersetCard I k) : B.repr v S = (X.submatrix (enumSubset S) id).det := by
-    rw [exteriorPower.basis_repr_apply, exteriorPower.ιMultiDual_apply_ιMulti,
-      ← det_transpose (X.submatrix _ _)]
-    simp [submatrix, transpose]
-  have h_value (S : Set.powersetCard I k) : φ (B S) = f fun a ↦ Pi.single (enumSubset S a) 1 := by
-    simp [φ, B, exteriorPower.ιMulti_family, Function.comp_def]
-  calc f (fun a ↦ X.col a) = φ v := (exteriorPower.alternatingMapLinearEquiv_apply_ιMulti f _).symm
-    _ = φ (∑ S, B.repr v S • B S) := by rw [B.sum_repr]
-    _ = _ := by simp [h_coord, h_value]
+  -- Write `f` as a linear map on the exterior power and expand the exterior product of the columns
+  -- in its standard basis `B`.
+  let B := (Pi.basisFun R I).exteriorPower k
+  rw [← exteriorPower.alternatingMapLinearEquiv_apply_ιMulti f,
+    ← B.sum_repr (exteriorPower.ιMulti R k _), map_sum]
+  refine Finset.sum_congr rfl fun S _ ↦ ?_
+  rw [map_smul, smul_eq_mul, exteriorPower.basis_repr_apply,
+    exteriorPower.ιMultiDual_apply_ιMulti, ← det_transpose (X.submatrix _ _)]
+  simp [B, submatrix, transpose, exteriorPower.ιMulti_family, Function.comp_def]
 
 /-- The Cauchy–Binet formula: the determinant of `A * X`, with `k` rows in `A` and `k` columns in
 `X`, is the sum over the `k`-sets `S` of inner indices (listed in increasing order by

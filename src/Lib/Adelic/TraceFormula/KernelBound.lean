@@ -12,6 +12,7 @@ import Lib.Adelic.AutomorphicForms.RealConvolution
 import Lib.Adelic.Reduction.DefiniteClassSums
 import Lib.Adelic.TraceFormula.Stretch
 import Lib.DiscreteSeries.FlenstedJensen.PsiKTypes
+import Lib.DiscreteSeries.FlenstedJensen.SquareIntegrability
 import Lib.DiscreteSeries.Haar.GramPolar
 import Lib.DiscreteSeries.Haar.TotalMass
 
@@ -57,21 +58,23 @@ namespace New
 /-- If the translates `y i * B` are disjoint and `f x ≤ c * f (x * z)` for `z ∈ B`, then the sum of
 the values `f (y i)`, times the measure of `B`, is at most `c` times the integral of `f`. -/
 lemma tsum_mul_measure_le_lintegral {G I : Type*} [Group G] [MeasurableSpace G] [MeasurableMul G]
-    (μ : Measure G) [μ.IsMulLeftInvariant] [Countable I] {y : I → G} {B : Set G}
+    (μ : Measure G) [μ.IsMulLeftInvariant] {y : I → G} {B : Set G}
     (hB : MeasurableSet B) (h_disjoint : ∀ i j : I, ∀ z ∈ B, ∀ z' ∈ B, y i * z = y j * z' → i = j)
     {f : G → ℝ≥0∞} {c : ℝ≥0∞} (hc : c ≠ ⊤) (h_le : ∀ x : G, ∀ z ∈ B, f x ≤ c * f (x * z)) :
     (∑' i : I, f (y i)) * μ B ≤ c * ∫⁻ x : G, f x ∂μ := by
   let S (i : I) : Set G := (fun x ↦ (y i)⁻¹ * x) ⁻¹' B
   have hS (i : I) : MeasurableSet (S i) := measurable_const_mul _ hB
-  have hS_disjoint : Pairwise (Function.onFun Disjoint S) := fun i j hij ↦
-    Set.disjoint_left.2 fun x hi hj ↦ hij (h_disjoint i j _ hi _ hj (by simp))
+  have h_overlap (x : G) : {i | x ∈ S i}.encard ≤ 1 :=
+    Set.encard_le_one_iff.2 fun i j hi hj ↦ h_disjoint i j _ hi _ hj (by simp)
   have h_term (i : I) : f (y i) * μ B ≤ ∫⁻ x in S i, c * f x ∂μ := by
     rw [← measure_preimage_mul μ (y i)⁻¹ B, ← setLIntegral_const]
     exact setLIntegral_mono' (hS i) fun x hx ↦ by simpa using h_le (y i) _ hx
   calc (∑' i : I, f (y i)) * μ B ≤ ∑' i : I, ∫⁻ x in S i, c * f x ∂μ :=
         ENNReal.tsum_mul_right.ge.trans (tsum_le_tsum h_term)
-    _ = ∫⁻ x in ⋃ i : I, S i, c * f x ∂μ := (lintegral_iUnion hS hS_disjoint _).symm
-    _ ≤ ∫⁻ x, c * f x ∂μ := setLIntegral_le_lintegral _ _
+    _ = ∫⁻ x, c * f x ∂Measure.sum (fun i ↦ μ.restrict (S i)) :=
+      (lintegral_sum_measure _ _).symm
+    _ ≤ ∫⁻ x, c * f x ∂μ := by
+      grw [Measure.sum_restrict_le hS h_overlap, one_nsmul, Measure.restrict_le_self]
     _ = c * ∫⁻ x, f x ∂μ := lintegral_const_mul' _ _ hc
 
 /-- A test function `φ` on the finite adelic unitary group is invariant on both sides under some
@@ -251,8 +254,6 @@ the infinite places. -/
 def majorant (φ : Gf E n → ℂ) (A : ℕ) (y : G E s) : ℝ :=
   ‖φ y.2‖ * ((∏ w : InfinitePlace E, ‖(y.1 w).val.val‖) ^ A)⁻¹
 
--- Keeps definitional checks from unfolding the finite products.
-seal Finset.prod in
 /-- If `φ` is invariant on the right under `J`, then the majorant of exponent `A` grows at most by
 the factor `2 ^ (f A)`, with `f` the number of infinite places, when it is evaluated at `y` instead
 of `y * z`, for `z` in a box `levelBox E s δ J` with `δ ≤ 1` (real components within distance `δ` of
@@ -279,20 +280,16 @@ lemma majorant_le_mul_majorant_mul {φ : Gf E n → ℂ} {J : Subgroup (Gf E n)}
     _ = (2 ^ Core.numInfPlaces E) ^ A * majorant φ A (y * z) := by
         rw [majorant, Prod.snd_mul, h_invariant _ hz_fin, mul_left_comm]
 
--- Sealed so that definitional checks do not unfold the products over the infinite places.
-seal Finset.univ in
 /-- The majorant `|φ(y_fin)| ‖y_∞‖ ^ (-A)` of a test function `φ` is integrable for the volume on
 the adelic group as soon as its exponent `A` exceeds `8 n²`. -/
 lemma integrable_majorant (φ : TestFunction (Gf E n)) {A : ℕ} (hA : 8 * card n ^ 2 < A) :
     Integrable fun y : G E s ↦ majorant φ A y := by
-  have h_place : Integrable fun z : USign s ↦ (‖z.val.val‖ ^ A)⁻¹ := by
-    have h_decay : Integrable fun z : USign s ↦ (2 / ‖z.val.val‖) ^ A := by
-      obtain ⟨h_integrable, -⟩ :=
-        DiscreteSeries.integral_decay_le volume IsProperMap.monoidHom_id hA (1 : USign s)
-      simpa using h_integrable
-    exact (h_decay.const_mul (2 ^ A)⁻¹).congr (.of_forall fun z ↦ by simp [div_eq_mul_inv, mul_pow])
+  have h_place : Integrable fun z : USign s ↦ (‖z.val.val‖ ^ A)⁻¹ :=
+    ((integrable_two_div_norm_pow (ε := s) hA).const_mul (2 ^ A)⁻¹).congr
+      (.of_forall fun z ↦ by simp [div_eq_mul_inv, mul_pow])
+  -- `(… :)` elaborates the product lemma before it is unified with the stated integrand.
   have h_inf : Integrable fun z : GInf E s ↦ ∏ w : InfinitePlace E, (‖(z w).val.val‖ ^ A)⁻¹ :=
-    .fintype_prod fun _ ↦ h_place
+    (Integrable.fintype_prod fun _ : InfinitePlace E ↦ h_place :)
   obtain ⟨h_const, h_compact, -⟩ := φ.property
   have h_fin : Integrable φ.val := h_const.continuous.integrable_of_hasCompactSupport h_compact
   have h_eq (y : G E s) :

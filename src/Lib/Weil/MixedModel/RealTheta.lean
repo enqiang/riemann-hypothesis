@@ -50,17 +50,6 @@ Known; see `Lib.Weil.Fock.OscillatorPair` and `Lib.Weil.MixedModel.ZeroTerm` for
 
 namespace New.Space
 
-private lemma continuous_sum {α ι M : Type*} [TopologicalSpace α] [AddCommMonoid M]
-    [TopologicalSpace M] [ContinuousAdd M] (s : Finset ι) {f : ι → α → M}
-    (hf : ∀ i ∈ s, Continuous (f i)) : Continuous fun a ↦ ∑ i ∈ s, f i a := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simpa only [Finset.sum_empty] using continuous_const
-  | insert a s ha ih =>
-    simpa only [Finset.sum_insert ha] using
-      (hf a (Finset.mem_insert_self a s)).fun_add
-        (ih fun i hi ↦ hf i (Finset.mem_insert_of_mem hi))
-
 /-! ## Inner products and theta values of real data -/
 
 section RealData
@@ -239,7 +228,7 @@ lemma differentiable_entireTheta (hs : s = 1) (h_projReal : V.projReal f = f) :
       AEStronglyMeasurable
         (fun w ↦ (∑ p, z p * conj (w p)).exp * (realVac w * f (realVec w)))
         (normalizedVolume _) :=
-    (((continuous_sum univ fun p _ ↦
+    (((continuous_finsetSum univ fun p _ ↦
         continuous_const.mul (Complex.continuous_conj.comp (continuous_apply p))).cexp).mul
       h_vac_f).aestronglyMeasurable
   intro y
@@ -307,27 +296,28 @@ lemma realVec_realCoordSum (x : (InfinitePlace E × n → ℂ) × (InfinitePlace
   funext i
   rcases i with i | i <;> rfl
 
+omit [WeilData E] [Fintype n] [DecidableEq n] [DecidableEq p] in
+/-- The block of `realMatrix A` at `w` acts on the coordinates at `w` by the component of `A`. -/
+lemma realMatrix_mulVec_apply (y : InfinitePlace E × p → ℂ) (w : InfinitePlace E) (i : n) :
+    (realMatrix A *ᵥ y) (w, i) = ((A.map (evalInf w)) *ᵥ fun j ↦ y (w, j)) i := by
+  simp [realMatrix, mulVec, dotProduct, sum_prod_type, blockDiagonal_apply, ite_mul]
+
 omit [Fintype n] [DecidableEq n] [DecidableEq p] in
 /-- Acting by `realMatrix A` in Fock's coordinates is acting by `A` on real adelic vectors. -/
 lemma realVec_realMatrix_mulVec (y : InfinitePlace E × p → ℂ) :
     realVec (realMatrix A *ᵥ y) = A *ᵥ realVec y := by
   funext i
   refine Prod.ext (funext fun w ↦ ?_) ?_
-  · change (WeilData.scaleIdele E).val.1 w * (realMatrix A *ᵥ y) (w, i) = ((A *ᵥ realVec y) i).1 w
-    rw [mulVec, dotProduct, sum_prod_type_right, Finset.mul_sum,
-      mulVec, dotProduct, fst_sum, Finset.sum_apply]
-    refine Finset.sum_congr rfl fun j _ ↦ ?_
-    have h_inner :
-        ∑ w' : InfinitePlace E, realMatrix A (w, i) (w', j) * y (w', j) =
-          (A i j).1 w * y (w, j) := by
-      simp only [realMatrix, submatrix_apply, Prod.swap_prod_mk, blockDiagonal_apply,
-        Matrix.map_apply, ite_mul, zero_mul, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
-      rfl
-    rw [h_inner]
-    exact mul_left_comm ((WeilData.scaleIdele E).val.1 w) ((A i j).1 w) (y (w, j))
-  · change (0 : 𝔸f E) = ((A *ᵥ realVec y) i).2
-    rw [mulVec, dotProduct, snd_sum]
-    exact (Finset.sum_eq_zero fun j _ ↦ mul_zero ((A i j).2)).symm
+  · let scale : ℂ := (WeilData.scaleIdele E).val.1 w
+    change scale * (realMatrix A *ᵥ y) (w, i) = evalInf w ((A *ᵥ realVec y) i)
+    have h_scale : evalInf w ∘ realVec y = scale • (fun j : p ↦ y (w, j)) := rfl
+    rw [realMatrix_mulVec_apply, (evalInf w).map_mulVec, h_scale, mulVec_smul]
+    rfl
+  · let evalFinite := RingHom.snd (InfinitePlace E → ℂ) (𝔸f E)
+    change (0 : 𝔸f E) = evalFinite ((A *ᵥ realVec y) i)
+    have h_zero : evalFinite ∘ realVec y = 0 := rfl
+    rw [evalFinite.map_mulVec, h_zero, mulVec_zero]
+    rfl
 
 omit [WeilData E] [DecidableEq n] [Fintype p] in
 /-- If `A` has orthonormal columns at the infinite places (and integral finite entries), then
@@ -350,25 +340,20 @@ lemma beta_eq_coords (y y' : n → 𝔸 E) :
         (adelicHeisenberg E 1).β (D.lCoord *ᵥ y) (D.kCoord *ᵥ y') *
         (adelicHeisenberg E s₀).β (D.iCoord *ᵥ y) (D.iCoord *ᵥ y') := by
   -- Split `y` along `k`, `ι`, `l` and pair each part with `y'`.
-  have h_k : star (D.lCoord *ᵥ y') ⬝ᵥ stdForm E 1 *ᵥ (D.kCoord *ᵥ y) =
-      star y' ⬝ᵥ stdForm E s *ᵥ ((D.kAdelic * D.kCoord) *ᵥ y) := by
-    rw [stdForm_one, one_mulVec, star_mulVec_dotProduct, D.conjTranspose_lCoord,
-      mulVec_mulVec, mulVec_mulVec, Matrix.mul_assoc]
-  have h_l : star (D.kCoord *ᵥ y') ⬝ᵥ stdForm E 1 *ᵥ (D.lCoord *ᵥ y) =
-      star y' ⬝ᵥ stdForm E s *ᵥ ((D.lAdelic * D.lCoord) *ᵥ y) := by
-    rw [stdForm_one, one_mulVec, star_mulVec_dotProduct, D.conjTranspose_kCoord,
-      mulVec_mulVec, mulVec_mulVec, Matrix.mul_assoc]
-  have h_i : star (D.iCoord *ᵥ y') ⬝ᵥ stdForm E s₀ *ᵥ (D.iCoord *ᵥ y) =
-      star y' ⬝ᵥ stdForm E s *ᵥ ((D.iAdelic * D.iCoord) *ᵥ y) := by
-    rw [star_mulVec_dotProduct, mulVec_mulVec, D.conjTranspose_iCoord, Matrix.mul_assoc,
-      Matrix.mul_assoc, stdForm_mul_self, Matrix.mul_one, mulVec_mulVec, mulVec_mulVec,
-      Matrix.mul_assoc]
+  have h_i : D.iCoordᴴ * stdForm E s₀ = stdForm E s * D.iAdelic := by
+    rw [D.conjTranspose_iCoord, Matrix.mul_assoc, stdForm_mul_self, Matrix.mul_one]
+  have h_form : D.lCoordᴴ * stdForm E 1 * D.kCoord + D.kCoordᴴ * stdForm E 1 * D.lCoord +
+      D.iCoordᴴ * stdForm E s₀ * D.iCoord = stdForm E s := by
+    rw [h_i, stdForm_one, Matrix.mul_one, Matrix.mul_one, D.conjTranspose_lCoord,
+      D.conjTranspose_kCoord]
+    simp only [Matrix.mul_assoc, ← Matrix.mul_add]
+    rw [add_right_comm, D.sum_frame_mul_coord_eq_one, Matrix.mul_one]
   have h_dot : star y' ⬝ᵥ stdForm E s *ᵥ y =
       star (D.lCoord *ᵥ y') ⬝ᵥ stdForm E 1 *ᵥ (D.kCoord *ᵥ y) +
       star (D.kCoord *ᵥ y') ⬝ᵥ stdForm E 1 *ᵥ (D.lCoord *ᵥ y) +
       star (D.iCoord *ᵥ y') ⬝ᵥ stdForm E s₀ *ᵥ (D.iCoord *ᵥ y) := by
-    rw [h_k, h_l, h_i, ← dotProduct_add, ← dotProduct_add, ← mulVec_add, ← mulVec_add,
-      ← add_mulVec, ← add_mulVec, add_right_comm, D.sum_frame_mul_coord_eq_one, one_mulVec]
+    simpa only [star_mulVec_dotProduct, mulVec_mulVec, Matrix.mul_assoc, add_mulVec,
+      dotProduct_add] using congrArg (fun A ↦ star y' ⬝ᵥ A *ᵥ y) h_form.symm
   simp only [adelicHeisenberg, h_dot, mul_add, AddChar.map_add_eq_mul, Circle.coe_mul]
 
 /-- If a bounded map `L : 𝒮 V → 𝒮 V₀` is (a) invariant under the Heisenberg operators along `k`
@@ -470,9 +455,9 @@ lemma IsAdapted.omega_projReal_of_isMixedLaw (hT : D.IsMixedLaw T) {g : G E s}
       left_inv y := by dsimp only; rw [mulVec_mulVec, h_orth, one_mulVec]
       right_inv y := by dsimp only; rw [mulVec_mulVec, h_orth', one_mulVec]
       map_add' := mulVec_add _
-      continuous_toFun := continuous_pi fun i ↦ continuous_sum Finset.univ fun j _ ↦
+      continuous_toFun := continuous_pi fun i ↦ continuous_finsetSum Finset.univ fun j _ ↦
         continuous_const.mul (continuous_apply j)
-      continuous_invFun := continuous_pi fun i ↦ continuous_sum Finset.univ fun j _ ↦
+      continuous_invFun := continuous_pi fun i ↦ continuous_finsetSum Finset.univ fun j _ ↦
         continuous_const.mul (continuous_apply j) }
   have h_frame : MeasurePreserving (realMatrix (D.frameAt g t) *ᵥ ·) (normalizedVolume _)
       (normalizedVolume _) :=
@@ -633,18 +618,18 @@ lemma IsAdapted.exists_apply_zero_omega_integrated_eq (hT : D.IsMixedLaw T) {g :
       realHeisenbergOp (realMatrix (D.iCoord * g.adeleMatrix) *ᵥ y) Fock.vacVector
   have h_vec (M : Matrix p n (𝔸 E)) :
       Continuous fun y : InfinitePlace E × n → ℂ ↦ M *ᵥ realVec y :=
-    continuous_pi fun i ↦ continuous_sum Finset.univ fun j _ ↦
+    continuous_pi fun i ↦ continuous_finsetSum Finset.univ fun j _ ↦
       continuous_const.mul ((continuous_apply j).comp continuous_realVec)
   have hχ_cont : Continuous χ := (adelicHeisenberg E 1).cont.comp₂ (h_vec _) (h_vec _)
   have ha_cont : Continuous a :=
-    continuous_pi fun i ↦ continuous_sum Finset.univ fun j _ ↦
+    continuous_pi fun i ↦ continuous_finsetSum Finset.univ fun j _ ↦
       continuous_const.mul (continuous_apply j)
   have hi_cont : Continuous fun y : InfinitePlace E × n → ℂ ↦
       realMatrix (D.iCoord * g.adeleMatrix) *ᵥ y :=
-    continuous_pi fun i ↦ continuous_sum Finset.univ fun j _ ↦
+    continuous_pi fun i ↦ continuous_finsetSum Finset.univ fun j _ ↦
       continuous_const.mul (continuous_apply j)
   have h_dot_cont : Continuous fun y : InfinitePlace E × n → ℂ ↦ star (a y) ⬝ᵥ a y :=
-    continuous_sum Finset.univ fun i _ ↦
+    continuous_finsetSum Finset.univ fun i _ ↦
       (Complex.continuous_conj.comp ((continuous_apply i).comp ha_cont)).mul
         ((continuous_apply i).comp ha_cont)
   have hK_cont : Continuous K :=

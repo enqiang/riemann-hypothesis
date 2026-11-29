@@ -3,6 +3,8 @@ module
 import Mathlib.Algebra.Order.Star.Int
 import Mathlib.FieldTheory.Galois.Profinite
 import Mathlib.Topology.Algebra.Group.Units
+import TauCeti.NumberTheory.NumberField.ComplexConjugation.AlgebraicClosure
+import TauCeti.RingTheory.DedekindDomain.Different.Basic
 public import Lib.GaloisRep.BaseChange.CommutingHeckeFamilies
 public import Lib.GaloisRep.Main.SelmerModules
 public import Lib.Weil.Construction.WeilData
@@ -15,9 +17,9 @@ public import Lib.ClassField.Global.CMSplittingCharacters -- shake: keep (needed
 import Lib.ClassField.Global.Chebotarev
 import Lib.ClassField.Global.ExistenceTheorem
 import Lib.ClassField.Global.NormTheorems
-import Lib.General.NumberTheory.CMFields
 import Lib.General.NumberTheory.FrobeniusOrbits
 import Lib.General.NumberTheory.SUnitsAndClassNumber
+import TauCeti.RingTheory.DedekindDomain.Different.Tower
 
 /-!
 # Grunwald's theorem in prime degree and CM steps with prescribed local behaviour
@@ -183,6 +185,27 @@ private lemma locIdele_mem_idelesUnitOff_of_mem_or_v_eq_one {T : Set (FinPlace E
     rw [locIdele_apply_of_ne (ne_of_mem_of_not_mem hu_T hw).symm x, map_one]
   · exact locIdele_mem_idelesUnitOff hx_unit
 
+/-- Let `S ⊆ T`, let each `w q` be a place outside `T` of prime norm, and let `u` be a place of `S`,
+or a place of non-prime norm at which `x` is a local unit. Then the idele `New.locIdele u x`, whose
+only component different from `1` is `x` at `u`, is a unit outside `T` and a `p`-th power at every
+place `w q`. -/
+private lemma locIdele_mem_inf_iInf_pow {p : ℕ} {ι : Type} {S T : Set (FinPlace E)} (hST : S ⊆ T)
+    (w : ι → FinPlace E) (hwT : ∀ q, w q ∉ T) (hw_prime : ∀ q, (w q).q.Prime)
+    (u : FinPlace E) (x : (LocField u)ˣ)
+    (hu : u ∈ S ∨ ¬ u.q.Prime ∧ v x.val = 1) :
+    locIdele u x ∈ idelesUnitOff T ⊓ ⨅ q, (powMonoidHom p).range.comap (ideleAt (w q)) := by
+  -- `u` is none of the `w q`, which lie outside `T` and have prime norm
+  have h_ne (q : ι) : w q ≠ u := by
+    rintro rfl
+    rcases hu with hu_S | ⟨hu_not_prime, -⟩
+    · exact hwT q (hST hu_S)
+    · exact hu_not_prime (hw_prime q)
+  refine ⟨locIdele_mem_idelesUnitOff_of_mem_or_v_eq_one (hu.imp (fun hu_S ↦ hST hu_S) And.right),
+    mem_iInf.mpr fun q ↦ ?_⟩
+  change ideleAt (w q) (locIdele u x) ∈ (powMonoidHom p).range
+  rw [ideleAt_locIdele_of_ne (h_ne q) x]
+  exact one_mem _
+
 /-- Grunwald's theorem in prime exponent. Let `E` be totally complex, `p` prime, `S` a finite set of
 finite places, and `ψ` a character of the finite ideles with values in `ℚ/ℤ` (written
 multiplicatively), with open kernel and killed by `p`; it need not be trivial on `Eˣ`. Then some
@@ -269,18 +292,7 @@ lemma grunwald [IsTotallyComplex E] {p : ℕ} {S : Set (FinPlace E)} (hp : p.Pri
     exists_nsmul_eq_zero_abelianLift_artinMap_eq_of_apply_principalIdele_eq_one ψ hψ_open hψ_pow
       h_sup hU_open h_pow_mem h_principal
   refine ⟨χ, hχ_pow, fun u x hu ↦ hχ_eq (locIdele u x) ?_⟩
-  -- `locIdele u x ∈ U`: it is a unit outside `T`, and `u` is none of the `w q`, which lie outside
-  -- `T` and have prime norm.
-  have h_ne (q : Q) : w q ≠ u := by
-    rintro rfl
-    rcases hu with hu_S | ⟨hu_not_prime, -⟩
-    · exact hwT q (hST hu_S)
-    · exact hu_not_prime (hw_prime q)
-  refine ⟨locIdele_mem_idelesUnitOff_of_mem_or_v_eq_one (hu.imp (fun hu_S ↦ hST hu_S) And.right),
-    mem_iInf.mpr fun q ↦ ?_⟩
-  change ideleAt (w q) (locIdele u x) ∈ (powMonoidHom p).range
-  rw [ideleAt_locIdele_of_ne (h_ne q) x]
-  exact one_mem _
+  exact locIdele_mem_inf_iInf_pow hST w hwT hw_prime u x hu
 
 variable [IsCMField E] (χ : QZChar Gal(Ω/E))
 
@@ -330,39 +342,35 @@ variable [IsCMField E] (χ : QZChar Gal(Ω/E))
 is, the fixed field of its kernel. -/
 noncomputable abbrev QZChar.stepField : IntermediateField E Ω := fixedFieldOf (ker (symmetrize χ))
 
-/-- The field `New.QZChar.stepField χ` is a CM field: the complex conjugation `cmConj` of `Ω` maps
-it to itself and restricts on it to complex conjugation under every embedding into `ℂ`. -/
+open TauCeti.NumberField in
+/-- The field `New.QZChar.stepField χ` is CM. Any product of two complex conjugations of `Ω`
+fixes it, and it contains the totally complex field `E`. -/
 instance : IsCMField (stepField χ) := by
-  refine isCMField_of_forall_exists_conj E fun y ↦ ⟨⟨cmConj y, fun g ↦ ?_⟩, fun φ ↦ ?_⟩
-  · -- `cmConj y` is fixed by `g`, since `y` is fixed by `conjGal g`, which is again in the kernel
-    have h_conj : conjGal g.val ∈ ker (symmetrize χ) := by
-      have hg_ker : χ.val g.val + χ.val (conjGal g.val) = 0 := g.prop
-      change χ.val (conjGal g.val) + χ.val (conjGal (conjGal g.val)) = 0
-      rwa [conjGal_conjGal, add_comm]
-    have h_fix : conjGal g.val • (y : Ω) = y := y.prop ⟨conjGal g.val, h_conj⟩
-    -- `conjGal g` acts as `cmConj ∘ g ∘ cmConj`
-    have h_conjGal_smul : conjGal g.val • (y : Ω) = cmConj (g.val • cmConj (y : Ω)) := rfl
-    change g.val • cmConj (y : Ω) = cmConj (y : Ω)
-    rw [← cmConj_cmConj (g.val • cmConj (y : Ω)), ← h_conjGal_smul, h_fix]
-  · -- Extend `φ` to `J` on `Ω`. Then `J ∘ cmConj` and the conjugate of `J` agree on `E`, so they
-    -- differ by some `g`. As `conjGal g * g = 1`, this `g` lies in the kernel and fixes `y`.
-    rw [← lift_comp_algebraMap Ω φ]
-    let J : Ω →+* ℂ := lift Ω φ
-    have h_agree : (J.comp cmConj).comp (algebraMap E Ω) = (star J).comp (algebraMap E Ω) := by
-      ext e
-      simpa using map_star_complex (J.comp _) _
-    obtain ⟨g, hg⟩ : ∃ g : Gal(Ω/E), ∀ x : Ω, J.comp cmConj (g • x) = star J x :=
-      exists_apply_smul_eq_of_comp_algebraMap_eq _ (J.comp cmConj) (star J) h_agree
-    -- by `hg` at `cmConj (g • x)` and at `x`, `J` agrees at `(conjGal g * g) • x` and at `x`
+  have : IsTotallyComplex (stepField χ) := isTotallyComplex_of_algebra E _
+  refine ((isTotallyReal_or_isCMField_iff (algebraMap (stepField χ) Ω)).mpr
+    ?_).resolve_left IsTotallyComplex.not_isTotallyReal
+  -- For each conjugation `c` of `Ω`, the product `c * cmConj` is over `E`, and conjugation
+  -- by `cmConj` inverts it. Hence the symmetrized character vanishes on this product.
+  have h_fix (c : Gal(Ω/ℚ)) (hc : c ∈ complexConjugations Ω)
+      (y : stepField χ) : c (cmConj (y : Ω)) = y := by
+    let g : Gal(Ω/E) :=
+      { c * cmConj with
+        commutes' e := by
+          change c (cmConj (algebraMap E Ω e)) = algebraMap E Ω e
+          rw [cmConj_algebraMap,
+            apply_eq_complexConj_of_isCMField hc (algebraMap E Ω)]
+          exact congrArg (algebraMap E Ω) (star_star e) }
     have h_inv : conjGal g * g = 1 := by
-      ext x
-      have hg_x := hg x
-      have hg_conj := hg (cmConj (g • x))
-      simp_all [← J.injective.eq_iff, conjGal]
-    have hg_ker : g ∈ ker (symmetrize χ) := map_mul_eq_one (toHom χ) (mul_eq_one_symm h_inv)
-    have h_fix : g • (y : Ω) = y := y.prop ⟨g, hg_ker⟩
-    have h_conj_emb : J.comp cmConj (g • (y : Ω)) = star J (y : Ω) := hg y
-    rwa [h_fix] at h_conj_emb
+      ext z
+      change cmConj (c (cmConj (cmConj (c (cmConj z))))) = z
+      rw [cmConj_cmConj, apply_apply_of_mem_complexConjugations hc, cmConj_cmConj]
+    have hg : g ∈ ker (symmetrize χ) := map_mul_eq_one (toHom χ) (mul_eq_one_symm h_inv)
+    exact y.prop ⟨g, hg⟩
+  -- Thus every conjugation agrees with `cmConj` on the step field, and any two compose to 1.
+  intro c₁ hc₁ c₂ hc₂ y
+  change c₁ (c₂ (y : Ω)) = y
+  rw [apply_eq_of_apply_eq_of_mem_complexConjugations hc₂ (h_fix c₂ hc₂ y)]
+  exact h_fix c₁ hc₁ y
 
 end
 
@@ -422,29 +430,15 @@ private lemma range_intTrace_stepField_eq_top {p : ℕ} (h_rank : Module.finrank
     ext (by simp [algebraMap_intTrace (L := stepField χ), trace_apply, map_one, h_rank])
   have hp_mem : (p : 𝓞 E) ∈ u.asIdeal := hu ⟨1, h_trace_one⟩
   obtain ⟨P, rfl⟩ := FinPlace.comap_surjective (algebraMap E (stepField χ)) u
-  refine not_dvd_differentIdeal_stepField χ (fun h_place ↦ h_unram h_place hp_mem)
-    (dvd_iff_le.mpr ?_)
-  -- `P` contains the different if the traces of `P⁻¹` are integers
-  rw [differentialIdeal_le_iff (K := E) (L := stepField χ) P.ne_bot]
-  rintro _ ⟨x, hx, rfl⟩
-  -- `tr x` is integral: as `u / u = 1`, it suffices that `tr x * u ⊆ u`
-  let u : FractionalIdeal (nonZeroDivisors (𝓞 E)) E := (P.below E).asIdeal
-  have hu_ne : u ≠ 0 := coeIdeal_ne_zero.mpr (P.below E).ne_bot
-  suffices h_div : trace E (stepField χ) x ∈ u / u by
-    rw [div_self hu_ne] at h_div
-    exact coeToSubmodule_one.le h_div
-  -- for `a ∈ u ⊆ P`, `x * a` is an integer `z`, and `tr z = tr x * a` lies in `u`
-  refine (mem_div_iff_of_ne_zero hu_ne).mpr ?_
-  rintro _ ⟨a, ha, rfl⟩
-  obtain ⟨z, -, hz : algebraMap (𝓞 (stepField χ)) (stepField χ) z =
-      x * algebraMap (𝓞 (stepField χ)) (stepField χ) (algebraMap (𝓞 E) (𝓞 (stepField χ)) a)⟩ :=
-    (mem_inv_iff (coeIdeal_ne_zero.mpr P.ne_bot)).mp hx _ ⟨_, ha, rfl⟩
-  refine ⟨_, hu ⟨z, rfl⟩, ?_⟩
-  -- `z = x * a`, so `tr z = tr x * a`
-  change algebraMap (𝓞 E) E (intTrace (𝓞 E) (𝓞 (stepField χ)) z) =
-    trace E (stepField χ) x * algebraMap (𝓞 E) E a
-  rw [algebraMap_intTrace (L := stepField χ), hz]
-  simp [algebraMap_eq_smul_one]
+  -- Since all traces lie in the prime downstairs, its extension divides the different.
+  let extendedIdeal := (P.below E).asIdeal.map (algebraMap (𝓞 E) (𝓞 (stepField χ)))
+  have h_map_dvd : extendedIdeal ∣ differentIdeal (𝓞 E) (𝓞 (stepField χ)) :=
+    (TauCeti.dvd_differentIdeal_iff_forall_intTrace_mem _ (P.below E).ne_bot
+      extendedIdeal 1 (mul_one _)).2 fun x _ ↦ hu ⟨x, rfl⟩
+  have h_prime_dvd : P.asIdeal ∣ extendedIdeal :=
+    (liesOver_iff_dvd_map P.isPrime.ne_top).1 inferInstance
+  exact not_dvd_differentIdeal_stepField χ (fun h_place ↦ h_unram h_place hp_mem)
+    (h_prime_dvd.trans h_map_dvd)
 
 /-- Let `E` be a CM field containing a primitive 5040th root of unity (`New.HasPrimitiveRoot5040`),
 and let `p` be prime. Write `New.QZChar.symmetrize χ` for the character `g ↦ χ g + χ gᶜ`, where `gᶜ`
@@ -603,18 +597,12 @@ lemma New.multiplicity_star_differentIdeal {L : Type} [Field L] [CMType L] (u : 
   -- when the different times `y` is, that is (`forall_ψf_mul_eq_one_iff`), when `ψf` is trivial on
   -- `Ô L * y`. As `ψf` is invariant under conjugation, `g * star g⁻¹` is integral, which bounds
   -- the multiplicity at `star u` by the one at `u`; the other bound is this one at `star u`.
-  obtain ⟨g, hg_val, hg_dual⟩ : ∃ g : (𝔸f L)ˣ,
-      (∀ u' : FinPlace L,
-        v (g.val u') = exp (-(multiplicity u'.asIdeal (differentIdeal ℤ (𝓞 L)) : ℤ))) ∧
-      ∀ y : 𝔸f L, (∀ c ∈ differentIdeal ℤ (𝓞 L), c • y ∈ Ô L) ↔ g.val * y ∈ Ô L := by
-    obtain ⟨-, -, -, g, -, hg_val, hg_dual⟩ :=
-      exists_reduction_and_idele_generator (E := L) (differentIdeal_ne_bot (A := ℤ))
-    exact ⟨g, hg_val, hg_dual⟩
+  obtain ⟨g, hg_val, hg_dual⟩ := exists_idele_generator_traceDual L
   have hg_star : g.val * star g⁻¹.val ∈ Ô L := by
     -- `ψf (a * g⁻¹) = 1` for integral `a`, as `g * g⁻¹ = 1` is integral
     have h_inv_dual : ∀ a ∈ Ô L, ψf L (a * g⁻¹.val) = 1 :=
-      forall_ψf_mul_eq_one_iff.mpr ((hg_dual g⁻¹.val).mpr (by simp))
-    refine (hg_dual _).mp (forall_ψf_mul_eq_one_iff.mp fun a ha ↦ ?_)
+      (hg_dual g⁻¹.val).mpr (by simp)
+    refine (hg_dual _).mp fun a ha ↦ ?_
     -- conjugation: `ψf (a * star g⁻¹) = ψf (g⁻¹ * star a)`, and `star a` is integral
     rw [← ψf_star, star_mul', star_star]
     exact h_inv_dual (star a) (star_mem_Ô ha)
@@ -622,24 +610,6 @@ lemma New.multiplicity_star_differentIdeal {L : Type} [Field L] [CMType L] (u : 
       multiplicity u'.asIdeal (differentIdeal ℤ (𝓞 L)) := by
     simpa [hg_val, ← evalAt_apply _ g⁻¹.val, ← log_le_log] using mem_Ô.mp hg_star u'
   exact (h_star_le u).antisymm (by simpa only [star_star] using h_star_le (star u))
-
-/-- Let `u` be a finite place of `L` that does not divide the relative different of `L / E`. Then
-the multiplicity of `u` in the different of `L` is the ramification index of `u` over the place
-`w` of `E` below it times the multiplicity of `w` in the different of `E`. -/
-lemma New.multiplicity_differentIdeal_eq_ramificationIdx'_mul_of_not_dvd {E L : Type} [Field E]
-    [NumberField E] [Field L] [NumberField L] [Algebra E L] (u : FinPlace L)
-    (h_not_dvd : ¬u.asIdeal ∣ differentIdeal (𝓞 E) (𝓞 L)) :
-    multiplicity u.asIdeal (differentIdeal ℤ (𝓞 L)) =
-      (u.below E).asIdeal.ramificationIdx' u.asIdeal *
-        multiplicity (u.below E).asIdeal (differentIdeal ℤ (𝓞 E)) := by
-  -- the different of `L` is that of `E`, pushed to `L`, times the relative one, which is prime
-  -- to `u`; the first factor has multiplicity `e * ord_w` at `u`
-  apply multiplicity_eq_of_emultiplicity_eq_some
-  rw [differentIdeal_eq_differentIdeal_mul_differentIdeal ℤ (𝓞 E) (𝓞 L),
-    emultiplicity_mul u.prime, emultiplicity_eq_zero.mpr h_not_dvd]
-  simp [emultiplicity_eq_multiplicity, ne_bot,
-    emultiplicity_map_eq_ramificationIdx'_mul _ (u.below E).irreducible u.irreducible, prime,
-    differentIdeal_ne_bot, of_prime_left]
 
 /-- Let `E` carry Weil data and let the finite place `w` be fixed by complex conjugation. Then the
 log of the valuation of `j` at `w` is the multiplicity of `w` in the different of `E` minus twice
@@ -662,6 +632,29 @@ lemma New.WeilData.log_valuation_j_of_star_eq {E : Type} [Field E] [CMType E] [W
     have hα_ne : v (α.val w) ≠ 0 := by simp_all
     simpa [j_ne_zero, log_mul, hα, hα_ne] using h_log
   linarith
+
+/-- Let `L / E` be an extension of CM fields with compatible CM types, where `E` carries Weil data,
+and let the finite place `u` of `L` be fixed by complex conjugation and not divide the relative
+different ideal of `𝓞 L` over `𝓞 E`. Then the log of the valuation of `j` at `u` minus the
+multiplicity of `u` in the different of `L` is even: by the tower formula for differents it is the
+ramification index times the same difference at the place `w` below `u`, which is `-2` times the
+log of the valuation of `α` at `w` (`New.WeilData.log_valuation_j_of_star_eq`). -/
+lemma New.WeilData.two_dvd_log_valuation_j_sub_multiplicity {E L : Type} [Field E] [CMType E]
+    [Field L] [Algebra E L] [CMTypeOver E L] [WeilData E] (u : FinPlace L) (hu_fix : star u = u)
+    (hu : ¬u.asIdeal ∣ differentIdeal (𝓞 E) (𝓞 L)) :
+    2 ∣ (u.valuation L (algebraMap E L j)).log -
+      multiplicity u.asIdeal (differentIdeal ℤ (𝓞 L)) := by
+  let w : FinPlace E := u.below E
+  have hw_fix : star w = w := by rw [← below_star, hu_fix]
+  have hj : (w.valuation E j).log =
+      multiplicity w.asIdeal (differentIdeal ℤ (𝓞 E)) - 2 * (v (α.val w)).log :=
+    WeilData.log_valuation_j_of_star_eq w hw_fix
+  have h_tower := TauCeti.multiplicity_differentIdeal_tower ℤ w u
+  rw [multiplicity_eq_zero_of_not_dvd hu, zero_add] at h_tower
+  refine ⟨-(u.asIdeal.ramificationIdx (𝓞 E) * (v (α.val w)).log), ?_⟩
+  rw [h_tower, ← w.valuation_liesOver L, log_pow, hj]
+  push_cast
+  ring
 
 /-- Let `L / E` be an extension of CM fields with compatible CM types, where `E` carries Weil data
 and `L` contains a primitive 5040th root of unity. Weil data consist of such a root of unity, an
@@ -691,19 +684,8 @@ lemma New.nonempty_weilData_of_not_dvd_differentIdeal {E L : Type} [Field E] [CM
       simpa [← map_star_CM] using valuation_star u (algebraMap E L j)
     rw [hs_ord, hs_ord, hj, multiplicity_star_differentIdeal u]
   have hs_even (u : FinPlace L) (hu_fix : star u = u) : 2 ∣ (v (s.val u)).log := by
-    let w : FinPlace E := u.below E
-    have hw_fix : star w = w := by rw [← below_star, hu_fix]
-    have hj : (w.valuation E j).log =
-        multiplicity w.asIdeal (differentIdeal ℤ (𝓞 E)) - 2 * (v (α.val w)).log :=
-      WeilData.log_valuation_j_of_star_eq w hw_fix
-    have h_tower : multiplicity u.asIdeal (differentIdeal ℤ (𝓞 L)) =
-        w.asIdeal.ramificationIdx' u.asIdeal * multiplicity w.asIdeal (differentIdeal ℤ (𝓞 E)) :=
-      multiplicity_differentIdeal_eq_ramificationIdx'_mul_of_not_dvd u (h_unram u hu_fix)
-    refine ⟨-(w.asIdeal.ramificationIdx' u.asIdeal * (v (α.val w)).log), ?_⟩
-    rw [hs_ord, h_tower, ← w.valuation_liesOver L, log_pow, hj,
-      ← w.asIdeal.ramificationIdx'_eq_ramificationIdx u.asIdeal w.ne_bot]
-    push_cast
-    ring
+    rw [hs_ord]
+    exact WeilData.two_dvd_log_valuation_j_sub_multiplicity u hu_fix (h_unram u hu_fix)
   -- an auxiliary order decides which of `u`, `star u` gets the larger half
   obtain ⟨h_linearOrder, -⟩ : ∃ _ : LinearOrder (FinPlace L), WellFoundedLT (FinPlace L) :=
     exists_wellFoundedLT (FinPlace L)

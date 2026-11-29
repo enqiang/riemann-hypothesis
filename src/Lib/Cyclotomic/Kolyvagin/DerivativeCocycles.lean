@@ -93,14 +93,14 @@ lemma eq_of_mem_principalUnits {a b : ZMod m} (hm : B m = 1)
     (h_mem : (rootPowHom Ω m).val (a - b) ∈ principalUnits B) :
     a = b := by
   -- The image of `a - b` is an `m`-th root of unity congruent to one, and `m` is a unit at `B`.
-  obtain ⟨μ_inj, μ_range⟩ : Injective (rootPowHom Ω m).val ∧
-      ∀ y : DiscreteUnits Ω, y ∈ (rootPowHom Ω m).val.range ↔ m • y = 0 := (rootPowHom Ω m).prop
-  have h_root : m • (rootPowHom Ω m).val (a - b) = 0 := (μ_range _).mp ⟨a - b, rfl⟩
-  have h_pow : (((rootPowHom Ω m).val (a - b)).toMul : Ω) ^ m = 1 := by
+  let μ := (rootPowHom Ω m).val
+  have h_root : m • μ (a - b) = 0 := by rw [← map_nsmul, ZModModule.char_nsmul_eq_zero, map_zero]
+  have h_pow : ((μ (a - b)).toMul : Ω) ^ m = 1 := by
     simpa using congr_arg (fun z : DiscreteUnits Ω ↦ (z.toMul : Ω)) h_root
-  have h_eq_one : (((rootPowHom Ω m).val (a - b)).toMul : Ω) = 1 :=
+  have h_eq_one : ((μ (a - b)).toMul : Ω) = 1 :=
     eq_of_val_sub_lt_one hm h_pow (one_pow m) (mem_principalUnits_iff.mp h_mem)
-  exact sub_eq_zero.mp (μ_inj ((DiscreteUnits.ext h_eq_one).trans (map_zero _).symm))
+  apply sub_eq_zero.mp
+  exact (rootPowHom Ω m).property.1 ((DiscreteUnits.ext h_eq_one).trans (map_zero μ).symm)
 
 /-- Let `M = m a` with `a` a unit at `B`. An element `g` of the inertia group of `B` that fixes
 the `m`-th roots of unity fixes the `M`-th roots of unity. -/
@@ -336,6 +336,11 @@ noncomputable def commutatorLog (m : ℕ) [NeZero m] (γ : Gal(Ω/ℚ)) (y : Dis
     (g : Gal(Ω/ℚ)) : ZMod m :=
   invFun (rootPowHom Ω m).val (galUnitsRep γ y - galUnitsRep (g * γ * g⁻¹) y)
 
+/-- Conjugation by `γ` fixes `γ`, so the quotient in the commutator log is one and its
+exponent is zero. -/
+lemma commutatorLog_self : commutatorLog m γ y γ = 0 := by
+  simpa [commutatorLog] using leftInverse_invFun (rootPowHom Ω m).property.left (0 : ZMod m)
+
 /-- `commutatorLog m γ y g` is locally constant in `g`, since the orbit map `g ↦ (g γ g⁻¹) y` is. -/
 lemma isLocallyConstant_commutatorLog : IsLocallyConstant (commutatorLog m γ y) := by
   -- The orbit map of `y` under the conjugates of `γ` is locally constant, read in `Ω`.
@@ -354,14 +359,11 @@ lemma nsmul_exponent_eq_sub {g' : Gal(Ω/ℚ)} {y' : DiscreteUnits Ω} {t s s' :
     (hs : (rootPowHom Ω m).val s = galUnitsRep γ y' - galUnitsRep (g * g' * γ * (g * g')⁻¹) y')
     (hs' : (rootPowHom Ω m).val s' = galUnitsRep γ y' - galUnitsRep (g * γ * g⁻¹) y') :
     a • t = s - s' := by
-  obtain ⟨μ_inj, μ_range⟩ : Injective (rootPowHom Ω m).val ∧
-      ∀ z : DiscreteUnits Ω, z ∈ (rootPowHom Ω m).val.range ↔ m • z = 0 := (rootPowHom Ω m).prop
-  -- `g` raises the `m`-th root of unity `ζᵗ` to the power `a`.
-  have g_pow : galUnitsRep g ((rootPowHom Ω m).val t) = a • (rootPowHom Ω m).val t :=
-    cyclotomicCharMod_eq_iff_unitsRep.mp hg ((μ_range _).mp ⟨t, rfl⟩)
+  -- Equivariance of the exponent map identifies the action of `g` on `ζᵗ`.
+  have g_pow := (map_cyclotomicCharMod_mul (rootPowHom Ω m).val g t).symm
+  rw [hg, ← nsmul_eq_mul, map_nsmul] at g_pow
   -- Apply `g` to `ζᵗ`; conjugates of `γ` act alike on the root of unity `g y / y'`.
-  apply μ_inj
-  show (rootPowHom Ω m).val (a • t) = (rootPowHom Ω m).val (s - s')
+  apply (rootPowHom Ω m).property.1
   linear_combination (norm := skip) galUnitsRep_conj_of_nsmul_eq_zero γ (g * g') hgy -
     galUnitsRep_conj_of_nsmul_eq_zero γ g hgy - g_pow
   -- `-nsmul_eq_mul` keeps `a •` outside `rootPowHom`, where `abel` can match it.
@@ -937,14 +939,9 @@ lemma exists_isKolyvaginSystem {O : Type} [CommRing O] {B : ClosurePlace} {N l n
     { mem_vanishingCocycles := fun S hS ↦
         derivativeSum_commutatorLog_mem_vanishingCocycles_of_isJacobiFamily (hJ_level hS) rfl
           (base_dvd S) (prime_dvd S) fun q hq ↦ hP_one q (hS hq)
-      apply_eq_zero := fun S hS ↦ by
-        dsimp only [κ]
-        rw [derivativeSum_congr (base_dvd S) (prime_dvd S) (fun _ _ ↦ rfl) (G' := 0), map_zero]
-        intro x hx
-        apply (rootPowHom Ω (l ^ n)).property.left
-        rw [rootPowHom_commutatorLog_of_isJacobiFamily (hJ_level hS) hx γ, mul_inv_cancel_right,
-          sub_self]
-        simp
+      apply_eq_zero := fun S _ ↦ by
+        simp only [κ, commutatorLog_self]
+        exact map_zero (derivativeSum e ψ L S 0)
       exists_mem_inertiaGroup_eq := fun S hS q hqP hqS A φ hφ hqA ↦
         exists_mem_inertiaGroup_derivativeSum_insert_eq_of_isJacobiFamily hJ rfl (base_dvd S)
           (prime_dvd S) (hp_level hS) (fun r hr ↦ hP_one r (hS hr)) (hP_one q hqP) hqS

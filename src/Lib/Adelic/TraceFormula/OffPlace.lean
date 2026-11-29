@@ -43,6 +43,13 @@ open Variety
 variable {E n : Type} [Field E] [NumberField E] [IsCMField E] [Fintype n] [DecidableEq n]
   {v w : FinPlace E}
 
+/-- If `K` contains the maximal compact subgroup at the split place `w`, it contains the image of
+`GL_n(𝒪_w)` under `ofSplitPlace`. -/
+lemma ofSplitPlace_mem_of_maxCompactAt_le (hw : w.IsSplit) {K : Subgroup (Gf E n)}
+    (hK : maxCompactAt n w ≤ K) {x : GL n (LocField w)} (hx : x ∈ localIntGL n w) :
+      ofSplitPlace hw x ∈ K :=
+  hK ((map_localIntGL_ofSplitPlace hw).le ⟨x, hx, rfl⟩)
+
 /-- The homomorphism that removes from an element its components at the split place `v` and at
 the conjugate of `v`. -/
 noncomputable def offPlace (hv : v.IsSplit) : Gf E n →* Gf E n :=
@@ -84,7 +91,7 @@ lemma convIndicator_mapDomain_offPlace {hK_open : IsOpen (K : Set (Gf E n))}
   | mem a ha =>
     obtain ⟨x, hx, rfl⟩ : ∃ x : Gf E n, x.atPlace v ∈ localIntGL n v ∧ of ℂ (Gf E n) x = a := ha
     have h_mem : ofSplitPlace hv (x.atPlace v) ∈ K :=
-      hK_max ⟨(ofSplitPlace_mem_stdLevel hv _).2 hx, ofSplitPlace_mem_supportedOn hv _⟩
+      ofSplitPlace_mem_of_maxCompactAt_le hv hK_max hx
     have h_coset : (offPlace hv x)⁻¹ * g ∈ K ⊓ J.comap (Gf.atPlace v) ↔
         g.atPlace v ∈ J ∧ x⁻¹ * g ∈ K := by
       simp [offPlace_apply, mul_assoc, K.mul_mem_cancel_left h_mem, and_comm]
@@ -139,14 +146,11 @@ lemma exists_atPlace_eq_of_convIndicator_ne_zero
     obtain ⟨x, hx, rfl⟩ := hu
     have h_notMem : x⁻¹ * g.atPlace v ∉ J := fun h_mem ↦
       hg x hx _ h_mem (mul_inv_cancel_left x _).symm
+    simp only [of_apply, mapDomain_single, convIndicator_single_mul, one_mul]
     induction b using induction_linear with
     | zero => simp
-    | add b b' hb hb' => simp_all [mapDomain_add, mul_add]
-    | single y c =>
-      have h_coset : (ofSplitPlace hv x * offPlace hv y)⁻¹ * g ∉ K ⊓ J.comap (Gf.atPlace v) := by
-        simp [mul_assoc, h_notMem]
-      -- `mul_inv_rev` would rewrite the element in the goal that `h_coset` is about.
-      simp [convIndicator_single, h_coset, -mul_inv_rev]
+    | add b b' hb hb' => simp [mapDomain_add, hb, hb']
+    | single y c => simp [convIndicator_single, h_notMem]
   | zero => simp
   | add u u' _ _ hu hu' => simp [mapDomain_add, add_mul, hu, hu']
   | smul c u _ hu => simp [mapDomain_smul, hu]

@@ -76,14 +76,9 @@ lemma New.Exchange.exists_unitary_mulVec_eq_single {i : n} (hs_pos : s i = 1) {x
     rw [← hv, star_mulVec, ← dotProduct_mulVec, mulVec_mulVec, mulVec_mulVec]
   have i_length : star (basisFun ℂ n i) ⬝ᵥ signMatrix s *ᵥ basisFun ℂ n i = 1 := by
     simp [signMatrix, hs_pos]
-  obtain ⟨u, hu⟩ : ∃ u : U (signMatrix s),
-      u.val.val * replicateCol Unit (x *ᵥ v) = replicateCol Unit (basisFun ℂ n i) := by
-    refine witt ⟨.I, by simp⟩ hs_herm IsHermitianInvolution.isUnit
-      (.of_ne_zero fun h ↦ by simp [h] at x_length) (.of_ne_zero ((basisFun ℂ n).ne_zero i)) ?_
-    ext
-    simp only [conjTranspose_replicateCol, ← replicateRow_vecMul,
-      replicateRow_mul_replicateCol_apply, ← dotProduct_mulVec, x_length, i_length]
-  exact ⟨u, v, by simpa [← replicateCol_mulVec] using hu⟩
+  obtain ⟨u, hu⟩ := witt_vec ⟨.I, by simp⟩ hs_herm IsHermitianInvolution.isUnit
+    (fun h ↦ by simp [h] at x_length) ((basisFun ℂ n).ne_zero i) (x_length.trans i_length.symm)
+  exact ⟨u, v, by simpa [mulVec_mulVec] using hu⟩
 
 /-- Let `s` have `card b` more negative signs than `t`, and let the positive basis vector `i` be in
 the span of the columns of `x`. There is a unit vector `r`, supported on the negative signs of `s`,

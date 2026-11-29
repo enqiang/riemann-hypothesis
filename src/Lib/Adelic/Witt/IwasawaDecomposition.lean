@@ -7,6 +7,7 @@ import Lib.Adelic.Landherr
 import Lib.Adelic.Unitary.RationalPoints
 import Lib.Adelic.Unitary.WeakApproximation
 import Lib.Adelic.Witt.WittTheorem
+import Lib.DiscreteSeries.Holomorphic.MaximalCompactMinors
 import Lib.Cohomology.Etale.Basic
 import Lib.General.LinearAlgebra.HermiteForm
 import Lib.General.LinearAlgebra.PolarDecomposition
@@ -84,6 +85,7 @@ noncomputable def New.maxCompact : Subgroup (G E s) :=
 
 variable {E s}
 
+/-- The maximal compact subgroup `maxCompact E s` is compact in `G E s`. -/
 lemma New.isCompact_maxCompact : IsCompact (maxCompact E s : Set (G E s)) := by
   -- It is a product of copies of the compact group U(diag s) ∩ U(n) with the compact group
   -- `stdLevel`.
@@ -111,25 +113,35 @@ section SplittingExists
 
 open Matrix ComplexOrder New Exchange Fintype
 
+/-- Each sign contributes half of the ordinary Gram matrix of an isotropic frame. -/
+private lemma New.twice_gram_signRows {n p : Type*} [Fintype n] [DecidableEq n] [Fintype p]
+    {s : n → ℤˣ} {X : Matrix n p ℂ} (h_iso : Xᴴ * signMatrix s * X = 0) (ε : ℤˣ) :
+    let Y := X.submatrix (fun i : {i // s i = ε} ↦ i.val) id
+    (2 : ℂ) • Yᴴ * Y = Xᴴ * X := by
+  calc
+    _ = Xᴴ * X + (ε : ℂ) • (Xᴴ * signMatrix s * X) := by
+      ext a b
+      simp only [signMatrix, Matrix.mul_apply, Matrix.add_apply, Matrix.smul_apply,
+        conjTranspose_apply, submatrix_apply, id, diagonal_apply, mul_ite, mul_zero,
+        Finset.sum_ite_eq', Finset.mem_univ, ite_true, smul_eq_mul, Finset.mul_sum,
+        ← Finset.sum_add_distrib]
+      rw [← Finset.sum_subtype (Finset.univ.filter (s · = ε)) (by simp)
+        fun i ↦ 2 * star (X i a) * X i b, Finset.sum_filter]
+      refine Finset.sum_congr rfl fun i _ ↦ ?_
+      rcases Int.units_eq_one_or ε with rfl | rfl <;>
+        rcases Int.units_eq_one_or (s i) with h | h <;> simp [h, two_mul, add_mul]
+    _ = _ := by rw [h_iso, smul_zero, add_zero]
+
 open scoped Classical in
 /-- If a complex matrix `X` is isotropic for the form diag(s), then its rank is at most the number
 of coordinates `i` with `s i = ε`, for either sign `ε`. -/
 lemma New.rank_le_card_preimage_of_isotropic {n p : Type*} [Fintype n] [DecidableEq n] [Fintype p]
     {s : n → ℤˣ} {X : Matrix n p ℂ} (h_iso : Xᴴ * signMatrix s * X = 0) (ε : ℤˣ) :
     X.rank ≤ card (s ⁻¹' {ε}) := by
-  -- XᴴX = ε Xᴴ (diag s + ε) X, and diag s + ε vanishes where s ≠ ε.
-  let d : n → ℂ := fun i ↦ s i + ε
-  have hd : diagonal d = signMatrix s + (ε : Matrix n n ℂ) := (diagonal_add _ _).symm
-  have h_gram : Xᴴ * X = ε • Xᴴ * diagonal d * X := by
-    rcases Int.units_eq_one_or ε with rfl | rfl <;>
-      simp [hd, Matrix.mul_add, Matrix.add_mul, h_iso]
-  have h_supp (i : n) (hi : d i ≠ 0) : i ∈ s ⁻¹' {ε} := by
-    contrapose hi
-    simp [d, Int.units_ne_iff_eq_neg.1 hi]
-  calc X.rank = (ε • Xᴴ * diagonal d * X).rank := by rw [← h_gram, rank_conjTranspose_mul_self]
-    _ ≤ (diagonal d).rank := (rank_mul_le_left _ _).trans (rank_mul_le_right _ _)
-    _ = card {i : n // d i ≠ 0} := rank_diagonal d
-    _ ≤ card (s ⁻¹' {ε}) := card_subtype_mono _ _ h_supp
+  rw [← rank_conjTranspose_mul_self X, ← twice_gram_signRows h_iso ε]
+  calc
+    _ ≤ card {i // s i = ε} := (rank_mul_le_right _ _).trans (rank_le_card_height _)
+    _ = card (s ⁻¹' {ε}) := Fintype.card_congr (Equiv.refl _)
 
 open scoped Classical in
 /-- If each sign occurs at least `card p` times in `s`, then the coordinates can be numbered by
@@ -177,7 +189,6 @@ lemma New.Space.exists_splitting {E : Type} [Field E] [CMType E] [WeilData E] {n
     [Fintype n] [DecidableEq n] {s : n → ℤˣ} {p : Type} [Fintype p] [DecidableEq p]
     (V : Space E n s) {k : Matrix n p E} (hk : HasLeftInv k) (h_iso : kᴴ * V.J * k = 0) :
     ∃ (m : ℕ) (s₀ : Fin m → ℤˣ) (V₀ : Space E (Fin m) s₀) (D : V.Splitting V₀ p), D.k = k := by
-  classical
   -- Each sign occurs at least `card p` times, so coordinates split into hyperbolic signs + `s₀`.
   obtain ⟨m, s₀, e, h_signs⟩ :=
     exists_equiv_hyperbolicSigns (V.card_le_card_preimage_of_isotropic hk h_iso)
@@ -336,46 +347,22 @@ lemma exists_unitary_mul_eq_of_isotropic {s : n → ℤˣ} {A B : Matrix n p ℂ
   -- An isotropic subspace is the graph of an isometry between the coordinates of sign 1 and those
   -- of sign -1: the rows of either sign of such a frame have the Gram matrix ½.
   let rows (ε : ℤˣ) (X : Matrix n p ℂ) : Matrix {i : n // s i = ε} p ℂ := X.submatrix (↑) id
-  have h_half (ε : ℤˣ) {X : Matrix n p ℂ} (hX : Xᴴ * X = 1) (hX₀ : Xᴴ * signMatrix s * X = 0) :
-      (2 : ℂ) • (rows ε X)ᴴ * rows ε X = 1 := by
-    have h_sum : (2 : ℂ) • (rows ε X)ᴴ * rows ε X =
-        Xᴴ * X + (ε : ℂ) • (Xᴴ * signMatrix s * X) := by
-      ext a b
-      simp only [rows, signMatrix, Matrix.mul_apply, Matrix.add_apply, Matrix.smul_apply,
-        conjTranspose_apply, submatrix_apply, id, diagonal_apply, mul_ite, mul_zero,
-        Finset.sum_ite_eq', Finset.mem_univ, ite_true, smul_eq_mul, Finset.mul_sum,
-        ← Finset.sum_add_distrib]
-      rw [← Finset.sum_subtype (Finset.univ.filter (s · = ε)) (by simp)
-        fun i ↦ 2 * star (X i a) * X i b, Finset.sum_filter]
-      refine Finset.sum_congr rfl fun i _ ↦ ?_
-      rcases Int.units_eq_one_or ε with rfl | rfl <;>
-        rcases Int.units_eq_one_or (s i) with h | h <;> simp [h, two_mul, add_mul]
-    rw [h_sum, hX, hX₀, smul_zero, add_zero]
   -- So for each sign a unitary matrix carries the rows of A to the rows of B.
   have h_witt (ε : ℤˣ) : ∃ g : U (1 : Matrix {i : n // s i = ε} {i : n // s i = ε} ℂ),
       g.val.val * rows ε A = rows ε B := by
-    refine witt ⟨.I, by simp⟩ (by simp) isUnit_one ⟨_, h_half ε hA hA₀⟩ ⟨_, h_half ε hB hB₀⟩ ?_
-    have h_two := (h_half ε hA hA₀).trans (h_half ε hB hB₀).symm
-    simpa [Matrix.smul_mul, smul_right_inj (two_ne_zero' ℂ)] using h_two
+    have ha := (twice_gram_signRows hA₀ ε).trans hA
+    have hb := (twice_gram_signRows hB₀ ε).trans hB
+    refine witt ⟨.I, by simp⟩ (by simp) isUnit_one ⟨_, ha⟩ ⟨_, hb⟩ ?_
+    simpa [rows, Matrix.smul_mul, smul_right_inj (two_ne_zero' ℂ)] using ha.trans hb.symm
   choose g hg using h_witt
   -- The two matrices are the diagonal blocks of κ.
   let σ : n ≃ Σ ε : ℤˣ, {i : n // s i = ε} := (Equiv.sigmaFiberEquiv s).symm
   let K : Matrix n n ℂ := (blockDiagonal' fun ε ↦ (g ε).val.val).submatrix σ σ
-  have h_unitary : Kᴴ * K = 1 := by
-    have h_block (ε : ℤˣ) : (g ε).val.valᴴ * (g ε).val.val = 1 := by
-      simpa [star_eq_conjTranspose] using mem_unitaryGroupOf_iff.1 (g ε).prop
-    simp [K, ← blockDiagonal'_mul, h_block, ← Pi.one_def]
-  have h_comm : signMatrix s * K = K * signMatrix s := by
-    ext i j
-    by_cases h : s i = s j
-    · simp [signMatrix, h, mul_comm]
-    · simp [signMatrix, K, σ, blockDiagonal'_apply, h]
-  have h_form : Kᴴ * signMatrix s * K = signMatrix s := by
-    rw [Matrix.mul_assoc, h_comm, ← Matrix.mul_assoc, h_unitary, Matrix.one_mul]
-  have h_mem : U.of IsHermitianInvolution.isUnit K h_form ∈ maxCompactU s := by
-    simpa [maxCompactU, Subgroup.mem_subgroupOf, mem_unitaryGroupOf_iff,
-        star_eq_conjTranspose] using h_unitary
-  refine ⟨_, h_mem, ?_⟩
+  obtain ⟨κ, hκ, -⟩ := Orbital.exists_maxCompactU_of_blocks (ε := s) (fun ε ↦ (g ε).val.val)
+    fun ε ↦ by simpa [star_eq_conjTranspose] using mem_unitaryGroupOf_iff.1 (g ε).prop
+  refine ⟨κ.val, κ.property, ?_⟩
+  rw [hκ]
+  change K * A = B
   ext i j
   -- Row i of κ A is the row i of the block of sign s i.
   calc (K * A) i j
@@ -452,15 +439,9 @@ lemma exists_eq_radicalElement_mul_levi_mul_isAdapted {E n n₀ p : Type} [Field
   obtain ⟨h₁, h_adapted : H.IsAdapted h₁ 1, -⟩ := H.exists_isAdapted_and_frame_eq 1
   obtain ⟨κ, hκ, a, -, ha⟩ := H.exists_mem_maxCompact_actsOnFrame g (wt := 0)
   obtain ⟨κ₁, hκ₁, a₁, -, ha₁⟩ := H.exists_mem_maxCompact_actsOnFrame h₁ (wt := 0)
-  have h_inv : H.ActsOnFrame (h₁ * κ₁)⁻¹ a₁⁻¹.val :=
-    calc (h₁ * κ₁)⁻¹.adeleMatrix * H.kAdelic
-        = (h₁ * κ₁)⁻¹.adeleMatrix * (H.kAdelic * a₁.val) * a₁⁻¹.val := by simp [Matrix.mul_assoc]
-      _ = H.kAdelic * a₁⁻¹.val := by
-        rw [← ha₁, ← Matrix.mul_assoc, ← G.adeleMatrix_mul, inv_mul_cancel, G.adeleMatrix_one,
-          Matrix.one_mul]
   have h_parabolic : H.ActsOnFrame (g * κ * (h₁ * κ₁)⁻¹) (a.val * a₁⁻¹.val) := by
-    rw [ActsOnFrame, G.adeleMatrix_mul, Matrix.mul_assoc, h_inv, ← Matrix.mul_assoc, ha,
-      Matrix.mul_assoc]
+    rw [ActsOnFrame, G.adeleMatrix_mul, Matrix.mul_assoc, ActsOnFrame.inv H ha₁,
+      ← Matrix.mul_assoc, ha, Matrix.mul_assoc]
   obtain ⟨c, b, t, g₀, h_eq : g * κ * (h₁ * κ₁)⁻¹ = H.radicalElement c b * H.levi (t, g₀), -⟩ :=
     H.exists_eq_radicalElement_mul_levi h_parabolic
   refine ⟨c, b, t, g₀, h₁ * (κ₁ * κ⁻¹),

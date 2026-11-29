@@ -1,5 +1,7 @@
 module
 
+import TauCeti.NumberTheory.NumberField.Global.Adeles.GaloisDescent
+
 public import TauCeti.RingTheory.DedekindDomain.FiniteAdeleRing.Basic
 import TauCeti.RingTheory.DedekindDomain.AdicValuation.Completion
 public import Mathlib.Algebra.Star.Subsemiring
@@ -15,6 +17,7 @@ import TauCeti.NumberTheory.NumberField.Countable
 import TauCeti.RingTheory.DedekindDomain.AdicValuation.ResidueField
 import TauCeti.RingTheory.DedekindDomain.FiniteAdeleRing.BorelSpace
 public import Lib.Speed
+import TauCeti.RingTheory.DedekindDomain.FiniteAdeleRing.CompletedIdeal
 
 /-!
 # Finite adeles of number fields: topology, idempotents, functoriality and base change
@@ -147,10 +150,13 @@ abbrev FinPlace.q : ℕ := w.asIdeal.absNorm
 
 @[simp] lemma FinPlace.one_lt_q : 1 < w.q := one_lt_absNorm w
 
+/-- For any finite place `w`, `w.q - 1` is strictly positive. -/
 lemma FinPlace.q_sub_one_pos : 0 < w.q - 1 := Nat.sub_pos_of_lt w.one_lt_q
 
+/-- For any finite place `w`, `w.q` is at least 1. -/
 lemma FinPlace.one_le_q : 1 ≤ w.q := w.one_lt_q.le
 
+/-- For any finite place `w`, the cardinality `w.q` of the residue field is strictly positive. -/
 lemma FinPlace.q_pos : 0 < w.q := zero_lt_one.trans w.one_lt_q
 
 lemma FinPlace.q_ne_zero : w.q ≠ 0 := w.q_pos.ne'
@@ -185,6 +191,7 @@ def singleAdele : LocField w →ₙ+* 𝔸f E where
 
 @[simp] lemma singleAdele_same (x : LocField w) : singleAdele w x w = x := dite_eq_left rfl
 
+/-- Evaluating a single-place finite adele at a distinct place gives zero. -/
 @[simp]
 lemma singleAdele_of_ne {v w : FinPlace E} (hv : v ≠ w) (x : LocField w) : singleAdele w x v = 0 :=
   dite_eq_right hv
@@ -240,16 +247,19 @@ lemma v_algebraMap_eq_valuation {w : FinPlace K} (x : K) :
     v (algebraMap K (LocField w) x) = w.valuation K x :=
   valued_coe ..
 
+/-- An element of the completion lies in `LocInt w` if and only if its valuation is at most `1`. -/
 lemma mem_LocInt {w : FinPlace K} {x : adicCompletion K w} : x ∈ LocInt w ↔ v x ≤ 1 := .rfl
 
 /-- On the ring of integers of K, the valuation of the completion at w is the w-adic valuation. -/
 lemma v_algebraMap_eq_intValuation : v (algebraMap K (LocField w) x) = w.intValuation x := by
   simp [valuation_of_algebraMap]
 
+/-- If an integer `x` of `K` does not lie in `w.asIdeal`, its completion valuation at `w` is `1`. -/
 lemma v_algebraMap_eq_one {w : FinPlace K} {x : 𝓞 K} (hx : x ∉ w.asIdeal) :
     v (algebraMap K (LocField w) x) = 1 :=
   (v_algebraMap_eq_intValuation x).trans (intValuation_eq_one_iff.2 hx)
 
+/-- The valuation on the completion `LocField w` is continuous. -/
 @[local fun_prop] lemma continuous_v {w : FinPlace K} : Continuous (v : LocField w → ℤᵐ⁰) :=
   continuous_valuation_of_surjective (w.valuedAdicCompletion_surjective K)
 
@@ -592,9 +602,6 @@ deriving instance PolishSpace for LocField
 
 /-! ### The topology of the finite adeles -/
 
-instance : Fact (∀ w : FinPlace E, IsOpen (LocInt w).carrier) :=
-  ⟨fun w ↦ isOpen_integer (LocField w)⟩
-
 lemma isCompact_Ô : IsCompact (Ô E : Set (𝔸f E)) :=
   FiniteAdeleRing.isCompact_integralAdeles (R := 𝓞 E) (K := E)
 
@@ -683,9 +690,6 @@ lemma exists_mem_nhds_isIntegral_sub_div {E : Type*} [Field E] [NumberField E] (
   rw [(isUnit_natCast_finAdele hc).mul_left_cancel h_mul]
   exact sub_mem hz hz'
 
-@[simp]
-lemma finAdele_mul_apply (x y : 𝔸f E) (w : HeightOneSpectrum (𝓞 E)) : (x * y) w = x w * y w := rfl
-
 /-- A finite adele x equals c y for some y in `Ô E`, that is, integral at every finite place, if and
 only if v (x w) ≤ v (c w) at every finite place w. -/
 lemma exists_eq_mul_iff_v_le {x c : 𝔸f E} :
@@ -719,15 +723,13 @@ lemma denseRange_algebraMap_Ô : DenseRange (algebraMap (𝓞 E) (Ô E)) :=
 of finite adeles integral at every finite place) is congruent modulo a to an algebraic integer b. -/
 lemma exists_dvd_algebraMap_sub {a : 𝓞 E} (ha : a ≠ 0) (x : Ô E) :
     ∃ b : 𝓞 E, algebraMap (𝓞 E) (Ô E) a ∣ algebraMap (𝓞 E) (Ô E) b - x := by
-  -- `a` is a unit of the finite adeles, so `x + a Ô` is open; `𝓞 E` is dense in `Ô E`.
-  have h_unit : IsUnit (a : 𝔸f E) :=
-    (Ne.isUnit (by simpa using ha : (a : E) ≠ 0)).map (algebraMap E (𝔸f E))
-  have h_open : IsOpen {y : Ô E | y.val - x.val ∈ (fun t : 𝔸f E ↦ (a : 𝔸f E) • t) '' Ô E} :=
-    ((h_unit.isOpenMap_smul _ isOpen_Ô).preimage (continuous_sub_right _)).preimage
-      continuous_subtypeVal
-  obtain ⟨b, z, hz, hb⟩ :=
-    denseRange_algebraMap_Ô.exists_mem_open h_open ⟨x, 0, zero_mem _, by simp⟩
-  exact ⟨b, ⟨z, hz⟩, Subtype.ext (by simpa [smul_eq_mul] using hb.symm)⟩
+  -- Apply density modulo the completed principal ideal, then reverse the difference.
+  obtain ⟨b, hb⟩ := FiniteAdeleRing.exists_sub_mem_completedIdeal (K := E)
+    (N := Ideal.span {a}) (by simpa only [ne_eq, Ideal.span_singleton_eq_bot] using ha) x
+  rw [FiniteAdeleRing.completedIdeal_def, Ideal.map_span, Set.image_singleton,
+    Ideal.mem_span_singleton] at hb
+  refine ⟨b, ?_⟩
+  rwa [← neg_sub x, dvd_neg]
 
 /-- The number field `E` is dense in its ring `𝔸f E` of finite adeles (strong approximation). -/
 lemma denseRange_algebraMap_finAdele : DenseRange ((↑) : E → 𝔸f E) :=
@@ -785,28 +787,19 @@ namespace New
 
 variable {E : Type*} [Field E] [NumberField E] (S : Set (FinPlace E)) (x y : 𝔸f E) (w : FinPlace E)
 
-/-! ### Components of finite adeles -/
+/-! ### Components of finite adeles
 
-@[simp]
-lemma finAdele_add_apply : (x + y) w = x w + y w := rfl
-
-@[simp]
-lemma finAdele_sub_apply : (x - y) w = x w - y w := rfl
+Tau Ceti's `FiniteAdeleRing.zero_apply`, `one_apply`, `add_apply`, `sub_apply` and `mul_apply`
+cover the other ring operations. -/
 
 @[simp]
 lemma finAdele_neg_apply : (-x) w = -x w := rfl
-
-@[simp]
-lemma finAdele_one_apply : (1 : 𝔸f E) w = 1 := rfl
 
 @[simp]
 lemma finAdele_pow_apply (k : ℕ) : (x ^ k) w = x w ^ k := rfl
 
 @[simp]
 lemma finAdele_natCast_apply (k : ℕ) : (k : 𝔸f E) w = k := rfl
-
-@[simp]
-lemma finAdele_zero_apply : (0 : 𝔸f E) w = 0 := rfl
 
 /-- The component of the inverse of a finite idele is the inverse of its component, which is
 nonzero. -/
@@ -1129,6 +1122,7 @@ def adeleBasis : Basis ι (𝔸f K) (𝔸f L) :=
   ofEquivFun
     (LinearEquiv.ofBijective (adeleCombination b) (isHomeomorph_adeleCombination b).bijective).symm
 
+open NumberField IsDedekindDomain TauCeti.GlobalNumberFields in
 /-- For `L / K` Galois, a finite adele of `L` comes from one of `K` if and only if it is fixed by
 the action of the Galois group on finite adeles. -/
 lemma mem_range_finAdeleIncl_iff [IsGalois K L] {y : 𝔸f L} :
@@ -1136,21 +1130,23 @@ lemma mem_range_finAdeleIncl_iff [IsGalois K L] {y : 𝔸f L} :
   have h_fix (σ : Gal(L/K)) : (σ : L →+* L).comp (algebraMap K L) = algebraMap K L :=
     RingHom.ext σ.commutes
   refine ⟨fun ⟨x, hx⟩ σ ↦ by rw [← hx, adeleMap_adeleMap, h_fix], fun hy ↦ ?_⟩
-  -- Take `c` of trace one and write `y * c = ∑ a i • e i` in a basis `e`, with adelic `a i`.
-  -- Summing over the Galois group gives `y = y * trace c = ∑ trace (e i) • a i`.
-  obtain ⟨c, hc⟩ := trace_surjective K L 1
-  let e : Basis (Fin (finrank K L)) K L := finBasis K L
-  obtain ⟨a, ha⟩ := (isHomeomorph_adeleCombination e).surjective (y * c)
-  refine ⟨∑ i, trace K L (e i) • a i, ?_⟩
-  calc finAdeleIncl K L (∑ i, trace K L (e i) • a i)
-    _ = ∑ i, finAdeleIncl K L (a i) * ∑ σ : Gal(L/K), (σ (e i) : 𝔸f L) := by
-      simp [← map_sum (algebraMap L (𝔸f L)), ← trace_eq_sum_automorphisms, smul_def, mul_comm]
-    _ = ∑ σ : Gal(L/K), adeleMap (σ : L →+* L) (adeleCombination e a) := by
-      simp_rw [Finset.mul_sum]
-      rw [Finset.sum_comm]
-      simp [Fintype.linearCombination, smul_def, h_fix]
-    _ = ∑ σ : Gal(L/K), y * σ c := by simp [ha, hy]
-    _ = y := by simp [← map_sum _, ← Finset.mul_sum, ← trace_eq_sum_automorphisms, hc]
+  -- On the dense image of L the two finite-adele actions agree, so (0, y) is fixed.
+  let a : NumberField.AdeleRing (𝓞 L) L := (0, y)
+  have h_fixed (σ : Gal(L/K)) : adeleGaloisAction K L σ a = a := by
+    apply Prod.ext
+    · simp [a, adeleGaloisAction_fst]
+    · rw [adeleGaloisAction_snd, finiteAdeleGaloisAction_apply]
+      exact (denseRange_algebraMap_finAdele.eq
+        (fun x ↦ by simp [finiteAdeleEquiv_algebraMap])
+        (continuous_finiteAdeleEquiv L L σ.toRingEquiv) (continuous_adeleMap _) y).trans (hy σ)
+  -- Descend the full adele and take the finite component of its preimage.
+  obtain ⟨b, hb⟩ := (mem_range_adeleExtension_iff K L (a := a)).2 h_fixed
+  refine ⟨b.2, ?_⟩
+  -- Both continuous extensions agree on the dense image of K.
+  have h_extension : finAdeleIncl K L = finiteAdeleExtension (𝓞 K) K (𝓞 L) L :=
+    eq_finiteAdeleExtension_of_continuous (𝓞 K) K (𝓞 L) L (continuous_adeleMap _) (by simp)
+  rw [h_extension, ← adeleExtension_snd]
+  exact congrArg Prod.snd hb
 
 end New
 

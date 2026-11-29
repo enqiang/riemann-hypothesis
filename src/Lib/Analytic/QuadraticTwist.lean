@@ -1,18 +1,20 @@
 module
 
+import TauCeti.NumberTheory.DirichletCharacter.LFunction.Mollifier
 import Mathlib.Algebra.Order.Star.Real
 import Mathlib.Analysis.Complex.Hadamard
-import Mathlib.NumberTheory.LSeries.PrimesInAP
-import Mathlib.NumberTheory.LSeries.SumCoeff
 import Mathlib.RingTheory.PiTensorProduct
 import Mathlib.Tactic.PNatToNat
 import Mathlib.Topology.Separation.CompletelyRegular
+import TauCeti.MeasureTheory.Integral.Bochner.PowerTail
 import TauCeti.NumberTheory.DirichletCharacter.Conductor
+import TauCeti.NumberTheory.LSeries.PrimesInAP
 public import Lib.Analytic.DirichletTheta
 public import Lib.General.NumberTheory.ImaginaryQuadraticField
 import Lib.Analytic.EntireLFunction
 import Lib.Analytic.PolyaVinogradov
 import Lib.Analytic.ZeroSymmetry
+import TauCeti.NumberTheory.LegendreSymbol.JacobiSymbol.OddPart
 
 /-!
 # A prime `d` in a class whose quadratic twists have no zero in a box
@@ -145,7 +147,18 @@ lemma norm_cpow_smul_thetaSeries_le (hc : ∀ n : ℕ, ‖c n‖ ≤ 1) (hz : z.
     norm_num [norm_cpow_eq_rpow_re_of_pos hu, sqrt_eq_rpow, hz]
   grw [norm_smul, h_pow, norm_thetaSeries_le hc hu, mul_div_cancel₀ _ (sqrt_pos.2 hu).ne']
 
-variable {q : ℕ} [NeZero q] {χ : DirichletCharacter ℂ q}
+variable {q : ℕ} {χ : DirichletCharacter ℂ q}
+
+private lemma mollifier_eq_gaussianMollifier (hT : 0 < T) :
+    mollifier j (χ ·) T z = χ.gaussianMollifier j.val T⁻¹ z := by
+  rw [mollifier, DirichletCharacter.gaussianMollifier_def]
+  refine setIntegral_congr_fun measurableSet_Ioi fun u hu ↦ ?_
+  rw [cpow_smul_thetaSeries z ((inv_pos.2 hT).trans hu), smul_eq_mul]
+  congr 1
+  rw [gaussianTheta, TauCeti.gaussianDirichletTheta_def, ← Equiv.pnatEquivNat.symm.tsum_eq]
+  simp [gaussianMonomial, Nat.succPNat]
+
+variable [NeZero q]
 
 /-- For a Dirichlet character `χ`, `T > 0` and `re z = 2` we have
 `|Γ_j(z) L(z, χ) 𝓜(z) - Γ_j(z)²| ≤ 9 / T`. Here `Γ_j(s) = ∫_0^∞ w(x) x ^ s dx / x` is
@@ -156,27 +169,25 @@ variable {q : ℕ} [NeZero q] {χ : DirichletCharacter ℂ q}
 lemma norm_mul_mollifier_sub_le (hT : 0 < T) (hz : z.re = 2) :
     ‖gaussianMellin j z * χ.LFunction z * mollifier j (χ ·) T z - gaussianMellin j z ^ 2‖ ≤
       9 / T := by
-  -- The difference `Γ_j / L - 𝓜` is the integral over `u ≤ 1 / T`.
   have hz_one : 1 < z.re := by norm_num [hz]
   have hχ (n : ℕ) : ‖χ n‖ ≤ 1 := χ.norm_le_one n
-  have h_exp : IntegrableOn (fun u : ℝ ↦ 3 * rexp (-u)) (Ioi 0) :=
-    (integrableOn_exp_neg_Ioi 0).const_mul 3
-  let F (u : ℝ) : ℂ := (u : ℂ) ^ (z - 2⁻¹ - 1) • thetaSeries j (fun n : ℕ ↦ χ n * μ n) u
-  have hF (u : ℝ) (hu : 0 < u) : ‖F u‖ ≤ 3 * rexp (-u) :=
-    norm_cpow_smul_thetaSeries_le (norm_mul_moebius_le_one hχ) hz hu
-  have hF_int : IntegrableOn F (Ioi 0) := h_exp.mono'
-    ((measurable_ofReal.pow_const _).smul measurable_thetaSeries).aestronglyMeasurable
-    (ae_restrict_of_forall_mem measurableSet_Ioi hF)
-  have h_head : gaussianMellin j z / χ.LFunction z - mollifier j (χ ·) T z =
-      ∫ u : ℝ in Ioc 0 T⁻¹, F u := by
-    rw [← mellin_thetaSeries_moebius χ hz_one, mellin, mollifier, ← Ioi_sdiff_Ioi,
-      setIntegral_sdiff measurableSet_Ioi hF_int (Ioi_subset_Ioi (inv_pos.2 hT).le)]
-  have h_head_le : ‖∫ u : ℝ in Ioc 0 T⁻¹, F u‖ ≤ 3 * T⁻¹ := by
-    refine (norm_setIntegral_le_of_norm_le_const (C := 3) measure_Ioc_lt_top fun u hu ↦ ?_).trans_eq
-      (by simp [hT.le])
-    grw [hF u hu.1, exp_le_one_iff.2 (neg_nonpos.2 hu.1.le), mul_one]
+  -- The difference between `Γ_j / L` and `𝓜` is the integral over `u ≤ 1 / T`.
+  have h_tail : ‖mollifier j (χ ·) T z - gaussianMellin j z / χ.LFunction z‖ ≤ 3 * T⁻¹ := by
+    have h_inv : χ.LFunction z * LSeries (fun n : ℕ ↦ χ n * μ n) z = 1 := by
+      rw [χ.LFunction_eq_LSeries hz_one]
+      exact DirichletCharacter.LSeries.mul_mu_eq_one χ hz_one
+    have h_factorial : j.val.factorial = 1 := by fin_cases j <;> rfl
+    have h_bound := TauCeti.norm_integral_gaussianDirichletTheta_sub j.val
+      (fun n _ ↦ norm_mul_moebius_le_one hχ n) (inv_pos.2 hT).le hz
+    rw [mollifier_eq_gaussianMollifier hT, DirichletCharacter.gaussianMollifier_def,
+      div_eq_mul_inv, mul_comm (gaussianMellin j z)]
+    rw [eq_inv_of_mul_eq_one_right h_inv, ← gaussianMellin_eq (zero_lt_one.trans hz_one),
+      h_factorial, Nat.cast_one, mul_one, one_mul] at h_bound
+    exact h_bound.trans (mul_le_mul_of_nonneg_right Real.exp_one_lt_three.le (inv_pos.2 hT).le)
   -- By Riemann's formula and the trivial bound, `|Γ_j L| ≤ ∫_0^∞ 3 e^(-u) du = 3`.
-  have h_prod : ‖gaussianMellin j z * χ.LFunction z‖ ≤ 3 :=
+  have h_prod : ‖gaussianMellin j z * χ.LFunction z‖ ≤ 3 := by
+    have h_exp : IntegrableOn (fun u : ℝ ↦ 3 * rexp (-u)) (Ioi 0) :=
+      (integrableOn_exp_neg_Ioi 0).const_mul 3
     calc _ = ‖mellin (thetaSeries j (χ ·)) (z - 2⁻¹)‖ := by
           rw [χ.LFunction_eq_LSeries hz_one, mellin_thetaSeries hχ hz_one]
       _ ≤ ∫ u : ℝ in Ioi 0, 3 * rexp (-u) := norm_integral_le_of_norm_le h_exp
@@ -186,7 +197,7 @@ lemma norm_mul_mollifier_sub_le (hT : 0 < T) (hz : z.re = 2) :
     χ.LFunction_ne_zero_of_one_le_re (.inr (ne_of_apply_ne re hz_one.ne')) hz_one.le
   calc _ = ‖gaussianMellin j z * χ.LFunction z *
         (mollifier j (χ ·) T z - gaussianMellin j z / χ.LFunction z)‖ := congrArg norm (by field)
-    _ ≤ 3 * (3 * T⁻¹) := by grw [norm_mul, norm_sub_rev, h_head, h_prod, h_head_le]
+    _ ≤ 3 * (3 * T⁻¹) := by grw [norm_mul, h_prod, h_tail]
     _ = 9 / T := by ring
 
 /-- Let `χ ≠ 1` be primitive of parity `j` and conductor `q ≤ T²`. On `re z = 1/2` we have
@@ -429,8 +440,6 @@ lemma exists_mul_abs_gaussianMonomial_mul_le {A : ℝ} (hA : 0 < A) :
         mul_rpow]
       ring
 
--- Keeps definitional checks from unfolding the finite sums.
-seal Finset.sum in
 /-- For `σ > 1/2` and a positive integer `k`, the terms `(k n m) ^ (-σ)` of the pairs `(n, m)` of
 positive integers with `k n m` a square have a nonnegative summable majorant. -/
 lemma exists_summable_ge_of_isSquare {σ : ℝ} (hσ : 1 / 2 < σ) (k : ℕ+) :
@@ -441,7 +450,9 @@ lemma exists_summable_ge_of_isSquare {σ : ℝ} (hσ : 1 / 2 < σ) (k : ℕ+) :
   have h_zeta : Summable fun a : ℕ ↦ ‖(a : ℝ) ^ (2 * -σ)‖ :=
     (summable_nat_rpow.mpr (by linarith)).norm
   let f (x : ℕ × ℕ × ℕ) : ℝ := x.1 ^ (2 * -σ) * (x.2.1 ^ (2 * -σ) * x.2.2 ^ (2 * -σ))
-  have hf : Summable f := summable_mul_of_summable_norm h_zeta (h_zeta.mul_norm h_zeta)
+  -- Elaborated without the expected type: matching `?f x.1 * ?g x.2` against `f` unfolds
+  -- `Finset.sum`.
+  have hf : Summable f := (summable_mul_of_summable_norm h_zeta (h_zeta.mul_norm h_zeta) :)
   have hf_nonneg (x : ℕ × ℕ × ℕ) : 0 ≤ f x := by positivity
   let pair (x : ℕ × ℕ × ℕ) : ℕ+ × ℕ+ := ((x.1 * x.2.1 ^ 2 / k).toPNat', (x.1 * x.2.2 ^ 2).toPNat')
   refine ⟨fun p ↦ ∑' x : pair ⁻¹' {p}, f x, (hf.hasSum.tsum_fiberwise pair).summable,
@@ -488,8 +499,6 @@ lemma exists_summable_ge_of_isSquare_ordCompl {σ : ℝ} (hσ : 1 / 2 < σ) :
     rw [rpow_neg zero_le_two, inv_mul_le_iff₀ (by positivity)] at h_two
     exact le_add_of_nonneg_of_le (hW_nonneg 1 _) h_two
 
--- Keeps definitional checks from unfolding the finite sums.
-seal Finset.sum in
 /-- Let `w = gaussianMonomial j` be the weight `z ^ j e^(-π z²)` and `n°` the odd part of `n`. For
 `δ > 0` there is a summable `M`, depending only on `δ` and `j`, such that for `T > 0` and
 `u ≥ 1 / T` we have `u |w(n u)| |w(m u)| |∑_{v ≤ T²} (-v/(n m)°)| ≤ M (n, m) T² u ^ (-2 δ)`. This
@@ -506,7 +515,8 @@ lemma exists_summable_mul_norm_sum_jacobiSym_le (j : Fin 2) {δ : ℝ} (hδ : 0 
   obtain ⟨W, hW, hW_nonneg, hW_ge⟩ :=
     exists_summable_ge_of_isSquare_ordCompl (σ := 1 / 2 + δ) (by linarith)
   have h_zeta : Summable fun n : ℕ+ ↦ ‖(n : ℝ) ^ (-1 - δ / 2)‖ :=
-    summable_pnat_iff_summable_nat.2 (summable_nat_rpow.2 (by linarith)).norm
+    (summable_pnat_iff_summable_nat (f := fun n : ℕ ↦ ‖(n : ℝ) ^ (-1 - δ / 2)‖)).2
+      (summable_nat_rpow.2 (by linarith)).norm
   let C₃ : ℝ := C₂ * (2 * (1 + 2 / δ))
   refine ⟨fun p ↦ C₁ * W p + C₃ * ((p.1 : ℝ) ^ (-1 - δ / 2) * (p.2 : ℝ) ^ (-1 - δ / 2)),
     (hW.mul_left C₁).add ((summable_mul_of_summable_norm h_zeta h_zeta).mul_left C₃),
@@ -597,31 +607,21 @@ lemma sum_integral_norm_thetaSeries_div_le (j : Fin 2) {δ : ℝ} (hδ : 0 < δ)
   obtain ⟨C, hC⟩ := sum_sq_thetaSeries_jacobiSym_le j hδ
   refine ⟨√C / δ, fun T hT α hα ↦ ?_⟩
   let θ (v : ℕ) : ℝ → ℂ := thetaSeries j fun n : ℕ ↦ α n * J(-v | ordCompl[2] n)
-  have h_int (v : ℕ) : IntegrableOn (fun u ↦ ‖θ v u‖ / u) (Set.Ioi T⁻¹) :=
-    integrableOn_norm_thetaSeries_div (norm_mul_jacobiSym_le_one hα v) (inv_pos.2 hT)
-  have h_mean (u : ℝ) (hu : T⁻¹ < u) :
-      ∑ v ∈ Ioc 0 ⌊T ^ 2⌋₊, ‖θ v u‖ ≤ √C * T ^ 2 * u ^ (-δ) := by
-    have hu_pos : 0 < u := (inv_pos.2 hT).trans hu
-    calc ∑ v ∈ Ioc 0 ⌊T ^ 2⌋₊, ‖θ v u‖
-      _ ≤ √(T ^ 2 * (C * (T ^ 2 * u ^ (-2 * δ)))) := by
-        grw [le_sqrt_of_sq_le sq_sum_le_card_mul_sum_sq, Nat.card_Ioc, Nat.sub_zero,
-          floor_le (sq_nonneg T), hC T hT u hu.le α hα]
-      _ = √C * T ^ 2 * u ^ (-δ) := by
-        rw [mul_left_comm, sqrt_mul' _ (by positivity), mul_assoc]
-        rw [show T ^ 2 * (T ^ 2 * u ^ (-2 * δ)) = (T ^ 2 * u ^ (-δ)) ^ 2 by
-          simp [field, mul_pow, ← rpow_mul_natCast hu_pos.le, mul_comm δ], sqrt_sq (by positivity)]
+  have h_bound : ∀ᵐ u ∂volume.restrict (Set.Ioi T⁻¹),
+      ∑ v ∈ Ioc 0 ⌊T ^ 2⌋₊, ‖θ v u‖ ^ 2 ≤ (C * T ^ 2) * u ^ (-2 * δ) :=
+    ae_restrict_of_forall_mem measurableSet_Ioi fun u hu ↦ by
+      simpa only [θ, mul_assoc] using hC T hT u hu.le α hα
+  have h_card : √(↑(#(Ioc 0 ⌊T ^ 2⌋₊)) : ℝ) ≤ T := by
+    rw [Nat.card_Ioc, Nat.sub_zero]
+    exact (sqrt_le_sqrt (floor_le (sq_nonneg T))).trans_eq (sqrt_sq hT.le)
   calc ∑ v ∈ Ioc 0 ⌊T ^ 2⌋₊, ∫ u : ℝ in Set.Ioi T⁻¹, ‖θ v u‖ / u
-    _ = ∫ u : ℝ in Set.Ioi T⁻¹, ∑ v ∈ Ioc 0 ⌊T ^ 2⌋₊, ‖θ v u‖ / u :=
-      (integral_finsetSum _ fun v _ ↦ h_int v).symm
-    _ ≤ ∫ u : ℝ in Set.Ioi T⁻¹, √C * T ^ 2 * u ^ (-δ - 1) := by
-      refine setIntegral_mono_on (integrable_finsetSum _ fun v _ ↦ h_int v)
-        ((integrableOn_Ioi_rpow_of_lt (by linarith) (inv_pos.2 hT)).const_mul _) measurableSet_Ioi
-        fun u (hu : T⁻¹ < u) ↦ ?_
-      have hu_pos : 0 < u := (inv_pos.2 hT).trans hu
-      grw [← sum_div, h_mean u hu, rpow_sub_one hu_pos.ne', mul_div_assoc]
+      ≤ √(↑(#(Ioc 0 ⌊T ^ 2⌋₊)) : ℝ) * √(C * T ^ 2) * (T⁻¹) ^ (-δ) / δ :=
+        MeasureTheory.sum_setIntegral_norm_div_le_of_sum_sq_le (inv_pos.2 hT) hδ h_bound
+    _ ≤ T * √(C * T ^ 2) * (T⁻¹) ^ (-δ) / δ := by gcongr
     _ = √C / δ * T ^ (2 + δ) := by
-      rw [integral_const_mul, integral_Ioi_rpow_of_lt (by linarith) (inv_pos.2 hT)]
-      simp [field, inv_rpow hT.le, rpow_neg hT.le, rpow_add hT]
+      rw [sqrt_mul' _ (sq_nonneg T), sqrt_sq hT.le, inv_rpow hT.le, rpow_neg hT.le, inv_inv,
+        rpow_add hT, rpow_two]
+      ring
 
 /-- For `δ, T > 0` and `|αₙ| ≤ 1`, the sum over `v ≤ T²` of `thetaTailIntegral` (the integral over
 `u > 1 / T` of `|θ_c(u)| + |θ_{μc}(u)|` against `du / u`) for the coefficients `cₙ = αₙ (-v/n°)` is
@@ -636,22 +636,6 @@ lemma sum_thetaTailIntegral_le (j : Fin 2) {δ : ℝ} (hδ : 0 < δ) :
   simp_rw [thetaTailIntegral_eq_add (norm_mul_jacobiSym_le_one hα _) hT, mul_right_comm (α _),
     sum_add_distrib, add_mul]
   exact add_le_add (hC T hT α hα) (hC T hT _ (norm_mul_moebius_le_one hα))
-
-/-- For a prime `d ≡ 7 mod 8` and `n ≠ 0`, `(2/d) = 1` and reciprocity give `(n/d) = (-d/n°)`, with
-`n°` the odd part of `n`. -/
-lemma legendreSym_eq_jacobiSym_ordCompl {d : ℕ} [Fact d.Prime] (h8 : d % 8 = 7) {n : ℕ}
-    (hn : n ≠ 0) : legendreSym d n = J(-d | ordCompl[2] n) := by
-  obtain ⟨k, m, hm, rfl⟩ := exists_eq_two_pow_mul_odd hn
-  have hd : Odd d := odd_iff.2 (by omega)
-  have h_two : J(2 | d) = 1 := by
-    rw [jacobiSym.at_two hd, χ₈_nat_mod_eight, h8]
-    rfl
-  calc legendreSym d (2 ^ k * m : ℕ)
-    _ = J(m | d) := by simp [to_jacobiSym, mul_left, pow_left, h_two]
-    _ = J(-1 | m) * J(d | m) := by
-      rw [quadratic_reciprocity' hm hd, qrSign, χ₄_nat_three_mod_four (by omega)]
-    _ = J(-d | ordCompl[2] (2 ^ k * m)) := by
-      rw [ordCompl_pow_mul_of_not_dvd k prime_two hm.not_two_dvd_nat, ← mul_left, neg_one_mul]
 
 /-- The twist `quadTwist ψ d` of a primitive character `ψ` mod `M` by the Legendre symbol of an odd
 prime `d` that does not divide `M` is primitive. -/
@@ -702,7 +686,9 @@ lemma exists_card_zero_quadTwist_le {δ : ℝ} (hδ : 0 < δ) (H : ℝ) {M : ℕ
       simpa [hj, legendreSym.at_neg_one (show d ≠ 2 by omega),
         χ₄_nat_three_mod_four (show d % 4 = 3 by omega)] using quadTwist_apply ψ d (-1)
     have h_coeff (n : ℕ+) : quadTwist ψ d n = ψ n * J(-d | ordCompl[2] (n : ℕ)) := by
-      simpa [legendreSym_eq_jacobiSym_ordCompl h8 n.ne_zero] using quadTwist_apply ψ d (n : ℕ)
+      simpa [legendreSym.to_jacobiSym,
+        TauCeti.jacobiSym_eq_jacobiSym_neg_ordCompl_two h8 n.ne_zero] using
+        quadTwist_apply ψ d (n : ℕ)
     simpa only [F, thetaTailIntegral, thetaSeries, gaussianTheta, h_coeff] using
       h_lines (isPrimitive_quadTwist hψ (by omega) hM) (quadTwist_ne_one ψ d (by omega) hM)
         h_par (mod_cast hd) h_re h_im h_zero
@@ -736,8 +722,8 @@ to `N`). The number of primes `d ≤ X` of the class that are bad (`IsBadPrime`:
 with `ξ` modulo `N` has a zero with `re s ≥ β`, `|im s| ≤ H`) is `O(X ^ (1 - δ / 2))`. -/
 lemma zero_density_quadTwist {N : ℕ} [NeZero N] {δ : ℝ} (hδ : 0 < δ) (H : ℝ) {a : ZMod N}
     (h_class : ∀ d : ℕ, d.Prime → (d : ZMod N) = a → d % 8 = 7 ∧ N.Coprime d) :
-    (fun X : ℕ ↦ (#{d ∈ Ioc 0 X | IsBadPrime a (1 / 2 + 9 * δ) H d} : ℝ)) =O[atTop]
-      fun X : ℕ ↦ (X : ℝ) ^ (1 - δ / 2) := by
+    (fun X : ℝ ↦ ({d : ℕ | IsBadPrime a (1 / 2 + 9 * δ) H d ∧ (d : ℝ) ≤ X}.ncard : ℝ))
+      =O[atTop] (· ^ (1 - δ / 2)) := by
   -- Take `T² = N X`, pass from each `ξ` to the primitive character that induces it, and sum.
   have hN : (0 : ℝ) < N := Nat.cast_pos.2 (NeZero.pos N)
   choose M hMN ψ hM hψ h_induced using
@@ -746,29 +732,36 @@ lemma zero_density_quadTwist {N : ℕ} [NeZero N] {δ : ℝ} (hδ : 0 < δ) (H :
     {d ∈ Ioc 0 ⌊T ^ 2⌋₊ | d % 8 = 7 ∧ (M ξ).Coprime d ∧ M ξ * d ≤ T ^ 2 ∧
       IsPrimeWithTwistZero (ψ ξ) (1 / 2 + 9 * δ) H d}
   choose C hC using fun ξ ↦ exists_card_zero_quadTwist_le hδ H (hψ ξ)
-  have h_tendsto : Tendsto (fun X : ℕ ↦ √(N * X)) atTop atTop :=
-    tendsto_sqrt_atTop.comp (tendsto_natCast_atTop_atTop.const_mul_atTop hN)
+  have h_tendsto : Tendsto (fun X : ℝ ↦ √(N * X)) atTop atTop :=
+    tendsto_sqrt_atTop.comp (tendsto_id.const_mul_atTop hN)
   refine .of_bound ((∑ ξ, C ξ) * N ^ (1 - δ / 2)) ?_
   -- The bounds for all `ξ` hold at `T = √(N X)` once `X` is large.
-  filter_upwards [h_tendsto.eventually (eventually_all.2 hC)] with X hX
+  filter_upwards [h_tendsto.eventually (eventually_all.2 hC), eventually_ge_atTop (0 : ℝ)]
+    with X hX hX_nonneg
   set T : ℝ := √(N * X)
   have hT : T ^ 2 = N * X := sq_sqrt (by positivity)
   have h_pow : T ^ (2 - δ) = N ^ (1 - δ / 2) * X ^ (1 - δ / 2) := by
-    rw [← mul_rpow hN.le X.cast_nonneg, ← hT, ← rpow_natCast_mul (sqrt_nonneg _), Nat.cast_ofNat,
+    rw [← mul_rpow hN.le hX_nonneg, ← hT, ← rpow_natCast_mul (sqrt_nonneg _), Nat.cast_ofNat,
       mul_one_sub, mul_div_cancel₀ δ two_ne_zero]
-  suffices h_subset : {d ∈ Ioc 0 X | IsBadPrime a (1 / 2 + 9 * δ) H d} ⊆ univ.biUnion (S · T) by
-    rw [Real.norm_natCast, norm_of_nonneg (by positivity), mul_assoc, ← h_pow, sum_mul]
-    calc (#{d ∈ Ioc 0 X | IsBadPrime a (1 / 2 + 9 * δ) H d} : ℝ)
-      _ ≤ ∑ ξ, (#(S ξ T) : ℝ) := mod_cast (card_le_card h_subset).trans card_biUnion_le
+  suffices h_subset : {d : ℕ | IsBadPrime a (1 / 2 + 9 * δ) H d ∧ (d : ℝ) ≤ X} ⊆
+      (univ.biUnion (S · T) : Finset ℕ) by
+    have h_card := Set.ncard_le_ncard h_subset (Finset.finite_toSet _)
+    rw [Set.ncard_coe_finset] at h_card
+    rw [Real.norm_natCast, Real.norm_of_nonneg (rpow_nonneg hX_nonneg _), mul_assoc, ← h_pow,
+      sum_mul]
+    calc ({d : ℕ | IsBadPrime a (1 / 2 + 9 * δ) H d ∧ (d : ℝ) ≤ X}.ncard : ℝ)
+      _ ≤ ↑(univ.biUnion (S · T)).card := Nat.cast_le.mpr h_card
+      _ ≤ ∑ ξ, (#(S ξ T) : ℝ) := by exact_mod_cast card_biUnion_le
       _ ≤ ∑ ξ, C ξ * T ^ (2 - δ) := sum_le_sum fun ξ _ ↦ hX ξ
-  intro d hd
-  obtain ⟨hd_mem, hd_class, ξ, h_twist⟩ := mem_filter.1 hd
+  rintro d ⟨⟨hd_class, ξ, h_twist⟩, hd_le⟩
   have hd_prime : Fact d.Prime := h_twist.prime
   obtain ⟨s, h_re, h_im, h_zero⟩ := h_twist.exists_zero
-  obtain ⟨hd_pos, hd_le⟩ := mem_Ioc.1 hd_mem
+  have hd_pos : 0 < d := hd_prime.out.pos
   obtain ⟨h8, h_coprime⟩ := h_class d hd_prime.out hd_class
   have h_coprime' : (M ξ).Coprime d := h_coprime.of_dvd_left (hMN ξ)
-  have h_cond : M ξ * d ≤ N * X := Nat.mul_le_mul (le_of_dvd (NeZero.pos N) (hMN ξ)) hd_le
+  have h_level_le : (M ξ : ℝ) ≤ N := Nat.cast_le.mpr (le_of_dvd (NeZero.pos N) (hMN ξ))
+  have h_cond : (M ξ : ℝ) * d ≤ N * X :=
+    mul_le_mul h_level_le hd_le (Nat.cast_nonneg d) hN.le
   -- The `L`-functions of the two twists differ by Euler factors, which do not vanish at `s`.
   have h_level : quadTwist ξ d =
       (quadTwist (ψ ξ) d).changeLevel (Nat.mul_dvd_mul_right (hMN ξ) d) := by
@@ -778,12 +771,13 @@ lemma zero_density_quadTwist {N : ℕ} [NeZero N] {δ : ℝ} (hδ : 0 < δ) (H :
     rw [h_level, LFunction_changeLevel _ _ (.inl (quadTwist_ne_one _ d (by omega) h_coprime'))]
       at h_zero
     exact (mul_eq_zero.1 h_zero).resolve_right (prod_euler_factor_ne_zero _ (by linarith))
-  have h_cond' : (M ξ : ℝ) * d ≤ T ^ 2 :=
-    (mod_cast h_cond : (M ξ : ℝ) * d ≤ N * X).trans hT.ge
-  refine mem_biUnion.2 ⟨ξ, mem_univ ξ, mem_filter.2 ⟨mem_Ioc.2 ⟨hd_pos, ?_⟩,
+  have h_cond' : (M ξ : ℝ) * d ≤ T ^ 2 := h_cond.trans hT.ge
+  have h_one : (1 : ℝ) ≤ M ξ := by
+    exact_mod_cast (Nat.succ_le_iff.mpr (NeZero.pos (M ξ)))
+  have hd_floor : d ≤ ⌊T ^ 2⌋₊ := Nat.le_floor
+    ((le_mul_of_one_le_left (by positivity) h_one).trans h_cond')
+  exact mem_biUnion.2 ⟨ξ, mem_univ ξ, mem_filter.2 ⟨mem_Ioc.2 ⟨hd_pos, hd_floor⟩,
     h8, h_coprime', h_cond', ⟨s, h_re, h_im, h_zero'⟩⟩⟩
-  rw [hT, ← Nat.cast_mul, floor_natCast]
-  exact (Nat.le_mul_of_pos_left d (NeZero.pos _)).trans h_cond
 
 /-- **Choice of the prime.** Let `β > 1/2`, `H` real and `a` an invertible class mod `N` all of
 whose primes are `≡ 7 mod 8` and prime to `N`. For some prime `d` of the class no `L(s, ξ (·/d))`,
@@ -798,39 +792,17 @@ lemma exists_entireL_quadTwist_ne_zero {N : ℕ} [NeZero N] {β : ℝ} (H : ℝ)
     ∃ d : Primes, ((d : ℕ) : ZMod N) = a ∧ ∀ (ξ : DirichletCharacter ℂ N) (s : ℂ),
       β ≤ s.re → |s.im| ≤ H → entireL (quadTwist ξ d) s ≠ 0 := by
   classical
-  -- We may assume `β < 1`, as a smaller `β` gives a larger box.
-  wlog hβ_lt : β < 1 generalizing β with h_lt_one
-  · obtain ⟨d, hd, h_ne⟩ := h_lt_one (β := 3 / 4) (by norm_num) (by norm_num)
-    exact ⟨d, hd, fun ξ s h_re ↦ h_ne ξ s (by linarith)⟩
   obtain ⟨δ, rfl⟩ : ∃ δ, β = 1 / 2 + 9 * δ := ⟨(β - 1 / 2) / 9, by ring⟩
   have hδ : 0 < δ := by linarith
-  -- If every prime of the class were bad, only `O(X ^ (1 - δ / 2))` of them would be at most `X`,
-  -- so `∑ log d / d` over the class would converge.
-  by_contra! h_all
-  have h_bad (d : Primes) (hd_class : ((d : ℕ) : ZMod N) = a) :
-      IsBadPrime a (1 / 2 + 9 * δ) H d := by
-    obtain ⟨ξ, s, h_re, h_im, h_zero⟩ := h_all d hd_class
-    obtain ⟨h8, h_coprime⟩ := h_class d hd_class
-    rw [entireL, ite_eq_right (quadTwist_ne_one ξ _ (by omega) h_coprime)] at h_zero
-    exact ⟨hd_class, ξ, ⟨s, h_re, h_im, h_zero⟩⟩
-  let f (n : ℕ) : ℂ := if n.Prime ∧ n = a then 1 else 0
-  have h_count : (fun X ↦ ∑ n ∈ Icc 1 X, ‖f n‖) =O[atTop] fun X : ℕ ↦ (X : ℝ) ^ (1 - δ / 2) := by
-    refine .trans (.of_norm_le fun X ↦ ?_)
-      (zero_density_quadTwist hδ H fun d hd ↦ h_class ⟨d, hd⟩)
-    simp only [f, apply_ite norm, norm_one, norm_zero, sum_boole, Real.norm_natCast, Nat.cast_le]
-    -- Every prime of the class is bad, so it is counted by `zero_density_quadTwist`.
-    refine card_le_card fun d hd ↦ ?_
-    obtain ⟨hd_mem, hd_prime, hd_class⟩ := mem_filter.1 hd
-    exact mem_filter.2 ⟨by simpa [Nat.one_le_iff_ne_zero, Nat.pos_iff_ne_zero] using hd_mem,
-      h_bad ⟨d, hd_prime⟩ hd_class⟩
-  have h_conv : LSeriesSummable f (1 - δ / 2 / 2) :=
-    LSeriesSummable_of_sum_norm_bigO h_count (by linarith) (by simpa)
-  have h_log : LSeriesSummable (logMul f) 1 := LSeriesSummable_logMul_of_lt_re
-    (h_conv.abscissaOfAbsConv_le.trans_lt (mod_cast by simpa))
-  -- The terms `Λ(p) / p` of the divergent series are those of this one, as `Λ(p) = log p`.
-  refine not_summable_residueClass_prime_div ha (h_log.norm.of_norm_bounded fun n ↦ ?_)
-  change ‖(if n.Prime then residueClass a n else 0) / n‖ ≤ ‖term (logMul f) 1 n‖
-  simp +contextual [f, Set.indicator, term, apply_ite, ite_and, ← natCast_log,
-    vonMangoldt_apply_prime]
+  have h_count := zero_density_quadTwist hδ H fun d hd ↦ h_class ⟨d, hd⟩
+  obtain ⟨d, hd, hda, h_good⟩ := (Nat.infinite_setOf_prime_and_eq_mod_and_notMem_of_ncard_isBigO
+    ha (S := {d | IsBadPrime a (1 / 2 + 9 * δ) H d})
+    (B := 1 - δ / 2) (by linarith) h_count).nonempty
+  refine ⟨⟨d, hd⟩, hda, fun ξ s h_re h_im h_zero ↦ h_good ?_⟩
+  have : Fact d.Prime := ⟨hd⟩
+  obtain ⟨h8, h_coprime⟩ := h_class ⟨d, hd⟩ hda
+  change d % 8 = 7 at h8
+  rw [entireL, ite_eq_right (quadTwist_ne_one ξ d (by omega) h_coprime)] at h_zero
+  exact ⟨hda, ξ, ⟨s, h_re, h_im, h_zero⟩⟩
 
 end New

@@ -75,6 +75,19 @@ abbrev invLastRows : Matrix a n R := k⁻¹.val.submatrix (e ∘ Sum.inr) id
 block `b`. -/
 abbrev firstCols : Matrix n b R := k.val.submatrix id (e ∘ Sum.inl)
 
+/-- Right multiplication of the last rows of the inverse corresponds to left translation
+of the original matrix by the inverse of the multiplier. -/
+lemma invLastRows_mul (g k : GL n R) :
+    invLastRows e k * g.val = invLastRows e (g⁻¹ * k) := by
+  change k⁻¹.val.submatrix (e ∘ Sum.inr) id * g.val =
+    (g⁻¹ * k)⁻¹.val.submatrix (e ∘ Sum.inr) id
+  rw [_root_.mul_inv_rev, inv_inv, Units.val_mul,
+    submatrix_mul _ _ _ id _ bijective_id, submatrix_id_id]
+
+/-- Left multiplication of the selected columns agrees with selection after multiplication. -/
+lemma mul_firstCols (g k : GL n R) :
+    g.val * firstCols e k = firstCols e (g * k) := rfl
+
 /-- The functions `Φ` on `a × n` matrices and `Ψ` on `n × b` matrices are partners for the
 multiplicative character `χ` over `O` if `Φ` vanishes off the matrices `invLastRows e k` and `Ψ` off
 the matrices `firstCols e k`, for `k` in `GL_n(O)`, and
@@ -111,6 +124,7 @@ lemma transpose_invLastRows :
     (invLastRows e k)ᵀ = firstCols ((Equiv.sumComm a b).trans e) (invTransposeGL k) :=
   rfl
 
+/-- The transpose of `invLastRows e k` has a left inverse. -/
 lemma hasLeftInv_invLastRows_transpose [DecidableEq a] : HasLeftInv (invLastRows e k)ᵀ := by
   rw [transpose_invLastRows]
   exact ⟨_, invFirstRows_mul_firstCols _ _⟩
@@ -136,9 +150,7 @@ lemma isPrimitiveMatrix_iff_mem_intGL : IsPrimitiveMatrix O k.val ↔ k ∈ intG
 /-- A block of columns of a matrix in `GL n O` is primitive over `O`. -/
 lemma isPrimitiveMatrix_firstCols [DecidableEq b] {k : GL n R} (hk : k ∈ intGL n O) :
     IsPrimitiveMatrix O (firstCols e k) :=
-  -- `invFirstRows e k` is an integral left inverse.
-  ⟨fun i j ↦ (mem_intGL.1 hk).1 i (e (Sum.inl j)), invFirstRows e k,
-    fun i j ↦ (mem_intGL.1 hk).2 (e (Sum.inl i)) j, invFirstRows_mul_firstCols e k⟩
+  ((isPrimitiveMatrix_iff_mem_intGL k).2 hk).submatrix_cols (e.injective.comp Sum.inl_injective)
 
 /-! ### Columns of a matrix and rows of its inverse -/
 
@@ -192,6 +204,25 @@ lemma firstCols_mul_invFirstRows_mul [Finite a] (h_kill : invLastRows e k * y = 
     ext i j
     simp [lastCols, Matrix.mul_apply, ← e.sum_comp, Fintype.sum_sum_type]
   simpa [Matrix.add_mul, Matrix.mul_assoc, h_kill] using congrArg (· * y) h_sum
+
+/-- If the rows `a` of `γ⁻¹` and `γ'⁻¹` agree, then the columns `b` of `γ'` are those of `γ`
+multiplied on the right by an invertible `h` with `det γ' = det γ * det h`. -/
+lemma Exchange.exists_firstCols_eq_mul_of_invLastRows_eq {R a b n : Type} [Fintype a] [Fintype b]
+    [DecidableEq b] [Fintype n] [DecidableEq n] [CommRing R] {e : b ⊕ a ≃ n} {γ γ' : GL n R}
+    (h_eq : invLastRows e γ = invLastRows e γ') :
+    ∃ h : GL b R, firstCols e γ' = firstCols e γ * h.val ∧ γ'.val.det = γ.val.det * h.val.det := by
+  have h_cols : firstCols e γ * (invFirstRows e γ * firstCols e γ') = firstCols e γ' :=
+    firstCols_mul_invFirstRows_mul e γ (by rw [h_eq, invLastRows_mul_firstCols])
+  let h : GL b R := .mk'' (invFirstRows e γ * firstCols e γ') <|
+    isUnit_det_of_left_inverse (B := invFirstRows e γ' * firstCols e γ) <| by
+      rw [Matrix.mul_assoc, h_cols, invFirstRows_mul_firstCols]
+  refine ⟨h, h_cols.symm, ?_⟩
+  let d : R := ((fromRows (invFirstRows e γ) (invLastRows e γ)).submatrix e.symm id).det
+  have h_one : d * γ.val.det = 1 := by
+    rw [det_fromRows_invLastRows, invFirstRows_mul_firstCols, det_one]
+  have h_mixed : d * γ'.val.det = h.val.det := by
+    simp only [d, h, h_eq, det_fromRows_invLastRows, GeneralLinearGroup.val_mk'']
+  linear_combination γ.val.det * h_mixed - γ'.val.det * h_one
 
 variable [DecidableEq a] [DecidableEq b]
 
@@ -265,19 +296,13 @@ section Lift
 variable {R a b n : Type} [CommRing R] [Fintype n] [DecidableEq n] {F : Type} [CommRing F]
   {O : Subring F} {l m : Type} [Fintype l] [Fintype m]
 
-/-- At a matrix `M` over the subring `O`, the lift `liftIntegralFn π f` takes the value of `f` at
-the image of `M` under `π`. -/
-lemma liftIntegralFn_map_coe (π : O →+* R) (f : Matrix l m R → ℂ) (M : Matrix l m O) :
-    liftIntegralFn π f (M.map (↑)) = f (M.map π) :=
-  dite_eq_left fun i j ↦ (M i j).property
-
 /-- If the lift `liftIntegralFn π f` does not vanish at `S`, then `S` comes from a matrix `M` over
 the subring `O`, and `f` does not vanish at the image of `M` under `π`. -/
 lemma exists_map_coe_eq_of_liftIntegralFn_ne_zero {π : O →+* R} {f : Matrix l m R → ℂ}
     {S : Matrix l m F} (hS : liftIntegralFn π f S ≠ 0) :
     ∃ M : Matrix l m O, M.map (↑) = S ∧ f (M.map π) ≠ 0 := by
   have hS_int : ∀ (i : l) (j : m), S i j ∈ O := by_contra fun h_not ↦ hS (dite_eq_right h_not)
-  exact ⟨of fun i j ↦ ⟨S i j, hS_int i j⟩, rfl, by rwa [← liftIntegralFn_map_coe π f]⟩
+  exact ⟨of fun i j ↦ ⟨S i j, hS_int i j⟩, rfl, by rwa [← liftIntegralFn_map_subtype π f]⟩
 
 /-- Let `π : O → R` be a surjective local homomorphism from a subring `O` of `F`. If the image under
 `π` of a matrix `y` over `O` is the block `firstCols e k` of columns of some `k ∈ GL n R`, then `y`
@@ -286,18 +311,12 @@ lemma exists_map_coe_eq_firstCols {π : O →+* R} [IsLocalHom π] (hπ : Surjec
     {e : b ⊕ a ≃ n} {y : Matrix n b O} {k : GL n R} (hy_map : y.map π = firstCols e k) :
     ∃ j ∈ intGL n O, y.map (↑) = firstCols e j := by
   -- Lift the other columns of `k`; the resulting matrix is invertible as `π` is local.
-  let M : Matrix n n O := of fun i ↦ extend (e ∘ Sum.inl) (y i) (surjInv hπ ∘ k i)
-  have hM_cols (i : n) (j : b) : M i (e (Sum.inl j)) = y i j :=
-    (e.injective.comp Sum.inl_injective).extend_apply (y i) (surjInv hπ ∘ k i) j
-  have h_map : π.mapMatrix M = k := by
-    refine Matrix.ext fun i c ↦ show π (M i c) = k.val i c from ?_
-    by_cases hc : ∃ j : b, (e ∘ Sum.inl) j = c
-    · obtain ⟨j, rfl⟩ := hc
-      simpa [hM_cols] using congr_fun₂ hy_map i j
-    · simp [M, extend_apply' (y i) (surjInv hπ ∘ k i) c hc, surjInv_eq hπ]
-  obtain ⟨j, hj⟩ : IsUnit M := isUnit_of_mapMatrix π (by simp [h_map])
-  refine ⟨GeneralLinearGroup.map O.subtype j, MonoidHom.mem_range.2 ⟨j, rfl⟩, ?_⟩
-  simp [hj, hM_cols, ← ext_iff]
+  let M : Matrix n n O := of fun i c ↦ (e.symm c).elim (y i) fun _ ↦ surjInv hπ (k i c)
+  have hM : π.mapMatrix M = k := Matrix.ext fun i c ↦ match h : e.symm c with
+    | .inl j => by simpa [M, e.symm_apply_eq.mp h] using congr_fun₂ hy_map i j
+    | .inr _ => by simp [M, h, surjInv_eq hπ]
+  obtain ⟨j, hj⟩ : IsUnit M := isUnit_of_mapMatrix π (hM ▸ k.isUnit)
+  exact ⟨GeneralLinearGroup.map O.subtype j, ⟨j, rfl⟩, Matrix.ext fun i c ↦ by simp [hj, M]⟩
 
 end Lift
 
@@ -334,10 +353,10 @@ lemma lift_of_reduction {e : b ⊕ a ≃ n} {χ : MulChar R ℂ} {Φ : Matrix a 
     have h_det : χ' j.val.det = χ m.val.det := by
       simpa [j, m, RingHom.map_det, ← O.subtype_apply] using hχ k.val.det (isUnits_det_units k)
     calc liftIntegralFn π Φ (invLastRows e j)
-        = Φ (invLastRows e m) := liftIntegralFn_map_coe π Φ (invLastRows e k)
+        = Φ (invLastRows e m) := liftIntegralFn_map_subtype π Φ (invLastRows e k)
       _ = χ m.val.det * Ψ (firstCols e m) := h.apply_eq m (by simp [mem_intGL])
       _ = χ' j.val.det * liftIntegralFn π Ψ (firstCols e j) :=
-        congrArg₂ (· * ·) h_det.symm (liftIntegralFn_map_coe π Ψ (firstCols e k)).symm
+        congrArg₂ (· * ·) h_det.symm (liftIntegralFn_map_subtype π Ψ (firstCols e k)).symm
 
 variable [DecidableEq a] [DecidableEq b]
 

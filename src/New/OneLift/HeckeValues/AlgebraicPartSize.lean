@@ -22,7 +22,7 @@ also bounds the conjugates of `New.Data.CriticalPair.integralAlgebraicPart` for 
 squared norm of the lift for the conjugate character, and this is an `L`-value times explicit
 factors. The file shows that flat pairs exist over a given character of weight zero and bounds the
 range of the jet degrees of a main pair (`New.Data.CriticalPair.IsMainPair`). It bounds the height
-(`New.HeightLe`) of the squared norm of the untwisted lift of a main pair.
+(`TauCeti.PrimePadicIso.HeightLe`) of the squared norm of the untwisted lift of a main pair.
 
 ## Main definitions and results
 
@@ -163,7 +163,7 @@ lemma New.Data.CriticalPair.norm_map_integralAlgebraicPart_le {P : Parameters} {
     grw [φ.norm_map_inner_le φ, h_normSq, h_normSq, mul_self_sqrt (by positivity)]
   -- Every term of the logarithm is small against `x ^ 34`.
   have h_log : log (exp (D.x ^ 33) * (exp (D.x ^ 30) * (exp (D.x ^ 30) * C) ^ 2)) ≤ D.x ^ 34 := by
-    simpa [C, hp, log_mul, NeZero.ne] using D.le_of_hasLogBound
+    simpa [C, hp, log_mul, NeZero.ne] using D.le_of_hasLogBound (by scale_grind D)
   calc ‖σ (integralAlgebraicPart hp.2 .one)‖
       = D.chosenGroupOrder * p.denomBound ^ 2 * ‖σ (inner ℂ φ φ)‖ := by
         simp [integralAlgebraicPart, toAutChar_one_and_toTwist_one_and_Q_one, φ]
@@ -412,12 +412,12 @@ variable {P : Parameters} {D : Data P}
 
 open Fintype Real WeilData CriticalPair AutChar
 
-/-- Let `card n` be even and between `4` and the number `D.t = 5 * D.r` of the data `D`. Let
-`χ = (μ, ψ)` be a character `μ` of `U(1)(𝔸)` of weight zero with its tame part `ψ`, which is trivial
-off the chosen places. Then some critical pair `p = (ν, z)` has an empty row on `n`, has tame part
-`ψ`, and has `ν υ ^ (card n / 2) = μ`, where `υ` is the splitting character on the norm-one ideles
-(`New.rankTwist`). -/
-lemma exists_hasEmptyRow (n : Type) [Fintype n] (h_four_le : 4 ≤ card n) (h_le_t : card n ≤ D.t)
+/-- Let `card n` be even and between `4` and twice the number `D.t = 5 * D.r` of the data `D`.
+Let `χ = (μ, ψ)` be a character `μ` of `U(1)(𝔸)` of weight zero with its tame part `ψ`, which is
+trivial off the chosen places. Then some critical pair `p = (ν, z)` has an empty row on `n`, has
+tame part `ψ`, and has `ν υ ^ (card n / 2) = μ`, where `υ` is the splitting character on the
+norm-one ideles (`New.rankTwist`). -/
+lemma exists_hasEmptyRow (n : Type) [Fintype n] (h_four_le : 4 ≤ card n) (h_le_t : card n ≤ 2 * D.t)
     (h_even : 2 ∣ card n) (χ : tameChars D.finite_isChosen.toFinset) :
     ∃ p : D.CriticalPair, (rankTwist p.character n = χ.val.1 ∧ p.tamePart = χ.val.2) ∧ p.HasEmptyRow
       n := by
@@ -473,20 +473,20 @@ lemma CriticalPair.IsMainPair.negWeight_sub_z_mem_Icc {p : D.CriticalPair} {j : 
 /-- Let `p = (ν, z)` be a main pair for `j`, with `m = D.m` the number of lifts, `r = D.r` the rank
 of the target and `t = 5 r`. Take the squared norm `‖φ‖²` of the untwisted lift of `ν` to `U(2 z)`
 as a constant family, indexed by the primes `l` with an isomorphism `ℂ ≃ ℚ̄_l`. Then it has height
-(`New.HeightLe`) at most `denominatorBudget - ∑ τ, jetSize (κ τ)`. Here
+(`TauCeti.PrimePadicIso.HeightLe`) at most `denominatorBudget - ∑ τ, jetSize (κ τ)`. Here
 `denominatorBudget = f a log³ b / (m k)`, with `f` the number of infinite places `τ`, `b = D.b` the
 weight scale, `a = x b` for the length `x` of the prime sum and `k = r + 1 - m`; further
 `κ τ = D.weight τ`, and `jetSize i = log i! + i log (M / Ω)` is the size of a derivative of order
 `i`, with `M = D.M` and `Ω = P.bigOmega D.towerExp`. -/
 lemma heightLe_norm_trivialLift_sq {j : ℕ} {p : D.CriticalPair} (hp : p.IsMainPair j) :
-    HeightLe (D.denominatorBudget - ∑ τ : D.Φ, D.jetSize (D.weight τ)) fun _ : PrimePadicIso ↦
-      ‖trivialLift hp.hasLiftRank TameChar.one‖ ^ 2 := by
+    HeightLe (fun _ : PrimePadicIso ↦ ‖trivialLift hp.hasLiftRank TameChar.one‖ ^ 2)
+      (D.denominatorBudget - ∑ τ : D.Φ, D.jetSize (D.weight τ)) := by
   -- Compare with the critical pair with an empty row `q = (υ ^ (-z), z)` of the same rank. The
   -- multiplier is `q.integralAlgebraicPart / ‖φ‖²`: its product with `‖φ‖²` is
   -- `q.integralAlgebraicPart`, integral at every prime, and in its conjugates the unknown constant
   -- of `exists_log_norm_map_norm_sq_trivialLift_eq_add_sum_jetSize` cancels.
   obtain ⟨h_card : card (RankOneIndex p.z) = 2 * p.z, hz_two : 2 ≤ p.z⟩ := hp.hasLiftRank
-  have h_card_le : card (RankOneIndex p.z) ≤ D.t := by
+  have h_card_le : card (RankOneIndex p.z) ≤ 2 * D.t := by
     have hz_le : p.z ≤ D.r := hp.z_mem.2
     rw [h_card, Data.t]
     lia

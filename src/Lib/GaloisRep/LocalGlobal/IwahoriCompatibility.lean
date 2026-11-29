@@ -140,7 +140,7 @@ lemma GaloisRep.PolyKillsAt.of_mul_frob_pow [EmbeddedNumberField E] {r : GalRep 
   -- `φ⁻¹` above `ℓ`.
   refine ⟨fun hℓ ↦ ?_, ?_⟩
   · refine eval₂_prod_eq_zero_of_mul_pow (Algebra.commutes · (r s).val)
-      (Algebra.commutes · (r φ⁻¹.val).val) (hφa.1 hℓ) ha fun m hm ↦ ?_
+      (Algebra.commutes · (r φ⁻¹.val).val) (hφa.1 hℓ) (fun i ↦ (ha i).isUnit) fun m hm ↦ ?_
     change aeval ((r s).val * (r φ⁻¹.val).val ^ m) (∏ i : Fin N, (X - C (α i * a i ^ m))) = 0
     simpa using (hpow m hm).1 hℓ
   intro L _ d hs
@@ -152,13 +152,11 @@ lemma GaloisRep.PolyKillsAt.of_mul_frob_pow [EmbeddedNumberField E] {r : GalRep 
   have hφW : IsWeilPair (L.toGp φ⁻¹) deg := by simpa [IsWeilPair, L.isFrob_iff, ← hq]
   obtain ⟨hpcr, hφ_kill⟩ := hφa.2 hφW
   refine ⟨hpcr, eval₂_prod_eq_zero_of_mul_pow (commute_coeffEnd_linearFrob hpcr hs)
-    (commute_coeffEnd_linearFrob hpcr hφW) hφ_kill ha fun m hm ↦ ?_⟩
+    (commute_coeffEnd_linearFrob hpcr hφW) hφ_kill (fun i ↦ (ha i).isUnit) fun m hm ↦ ?_⟩
   -- `linearFrob` is multiplicative on Weil pairs.
   rw [← linearFrob_pow hpcr hφW, ← linearFrob_mul hpcr hs (hφW.pow m)]
   exact ((hpow m hm).2 (hs.mul (hφW.pow m))).2
 
--- Keeps definitional checks from unfolding the finite sums.
-seal Finset.univ in
 /-- Let the eigenform `f` for the system `P` of Hecke polynomials be a pro-`p` Iwahori eigenvector
 at `w` with eigencharacter `torusChar ξ`. If the `ξ i` are unramified and `‖ξ i ϖ‖` is antitone in
 `i` for a uniformiser `ϖ`, then some eigenform for the same system `P` is spherical at `w` with
@@ -261,12 +259,12 @@ lemma IsIwahoriEigen.finiteIndex_comap_zpowers
     hf_iwahori.char_pow_q_sub_one_eq_one _ hunit
 
 /-- Let `f` be a pro-`p` Iwahori eigenvector at `w` with eigencharacter `torusChar ξ`, and let `A`
-be a place above `w`. If `y / x` is a unit and `x`, `y` have the same local Artin symbol at `A`,
+be a place above `w`. If `x` and `y` have the same local Artin symbol at `A`,
 then the absolute value and the `ξ i` agree at `x` and `y`. -/
 lemma IsIwahoriEigen.eq_of_localArtin_eq
     (hf_iwahori : IsIwahoriEigen (localFormRep (stdSpace E n) κ hw) (torusChar ξ) f)
     [EmbeddedNumberField E] {A : ClosurePlace} (hA : IsPlaceOver A w) {x y : (LocField w)ˣ}
-    (hunit : v (y / x).val = 1) (hart : localArtin Gal(Ω/E) A w y = localArtin Gal(Ω/E) A w x) :
+    (hart : localArtin Gal(Ω/E) A w y = localArtin Gal(Ω/E) A w x) :
     normAbsChar.prod (MonoidHom.pi ξ) y = normAbsChar.prod (MonoidHom.pi ξ) x := by
   -- Take a uniformiser `π` in `E` and `z` with `z ^ (q - 1) = π`. The symbol of the unit `y / x` is
   -- trivial, so by the tame symbol `y / x` is congruent to `z / z = 1`.
@@ -274,6 +272,7 @@ lemma IsIwahoriEigen.eq_of_localArtin_eq
   obtain ⟨z, hz⟩ := IsAlgClosed.exists_pow_nat_eq (algebraMap E Ω π) w.q_sub_one_pos
   have hz_ne : z ≠ 0 := ne_zero_pow w.q_sub_one_pos.ne' (by simp [hz])
   have h_symb : localArtin Gal(Ω/E) A w (y / x) = 1 := (div_mem_ker_iff _).mpr hart
+  have hunit : v (y / x).val = 1 := by simp [hA.valuation_eq_of_localArtin_eq hart]
   have h_one : v ((y / x).val - 1) < 1 := by
     simpa [hz_ne] using
       hA.valuation_sub_lt_one_iff_of_localArtin_eq (s := 1) (x := 1) (hA.isUniformizer_iff.mpr hπ)
@@ -366,7 +365,7 @@ lemma GaloisRep.Attached.local_global_of_eigencharacter_of_unramified
 /-- The case `k > 0` of `New.GaloisRep.Attached.local_global_of_eigencharacter`, with the `ξ i`
 sorted at `x`. Let `r` be attached to the eigenform `f`, a pro-`p` Iwahori eigenvector for
 `torusChar ξ` at the split place `w` (`star w ≠ w`). Let `A` lie above `w`, let `s⁻¹` act as the
-`q ^ k`-th power map on the residue field of `A`, and let `x`, of order `k`, have the class of `s`
+`q ^ k`-th power map on the residue field of `A`, and let `x` have the class of `s`
 as local Artin symbol. Then `r` is of finite type at `A`: it is trivial on inertia near `1` if `ℓ`
 is a unit at `A`, and it is potentially crystalline along every embedding inducing `A`. It also has
 the jumps of `κ`, and `∏ i, (X - ιℓ (ξ i x))` kills `s` (that is, kills `r s` if `ℓ` is a unit at
@@ -377,7 +376,7 @@ lemma GaloisRep.Attached.local_global_of_eigencharacter_of_pos
     (hr : Attached P r) (hA : IsPlaceOver A w) (s : decompGroup Gal(Ω/E) A)
     (x : (IsDedekindDomain.HeightOneSpectrum.adicCompletion E w)ˣ) (k : ℕ)
     (hs_frob : IsFrob A (w.q ^ k) s.val⁻¹) (hx_artin : localArtin Gal(Ω/E) A w x = s)
-    (hx_val : v x.val = WithZero.exp (-k : ℤ)) (hk_pos : 0 < k)
+    (hk_pos : 0 < k)
     (hξ_antitone : Antitone fun i : Fin (card n) ↦ ‖(ξ i x).val‖) :
     IsFiniteTypeAt r A ∧
     HasJumpsAt r A (jumps κ (card n)) ∧
@@ -389,6 +388,7 @@ lemma GaloisRep.Attached.local_global_of_eigencharacter_of_pos
     (zpowers (normAbsChar.prod (.pi ξ) x)).comap (normAbsChar.prod (.pi ξ))
   induction hidx : D.index using Nat.strong_induction_on generalizing E k with
   | _ idx ih => ?_
+  have hx_val := hA.valuation_eq_of_localArtin_frob_pow hs_frob hx_artin
   have : D.FiniteIndex := hf_iwahori.finiteIndex_comap_zpowers hx_val hk_pos
   by_cases h_index : D.index = 1
   · obtain ⟨rfl, hunr⟩ := IsIwahoriEigen.order_eq_one_and_unramified hx_val
@@ -434,12 +434,12 @@ lemma GaloisRep.Attached.local_global_of_eigencharacter_of_pos
   have hs'_frob : IsFrob A (u.q ^ k') s'⁻¹ := hs_frob
   -- Take `y` in the completion at `u` of order `k'` with symbol `s'`. Then `N y` and `x` have the
   -- same symbol and the same order.
-  obtain ⟨y, hy_val, hy_artin⟩ := hAu.exists_localArtin_eq hs'_frob k'
+  obtain ⟨y, -, hy_artin⟩ := hAu.exists_localArtin_eq hs'_frob k'
   have hart : localArtin Gal(Ω/E) A (u.below E) (N y) = s :=
     (hAu.localArtin_localNorm (Γ := Gal(Ω/stepField μ))
       (AlgEquiv.restrictScalarsHom E)).localArtin_localNorm hy_artin
   have hNy : normAbsChar.prod (.pi ξ) (N y) = normAbsChar.prod (.pi ξ) x :=
-    hf_iwahori.eq_of_localArtin_eq hA (by simp [v_norm, hx_val, hy_val]) (hart.trans hx_artin.symm)
+    hf_iwahori.eq_of_localArtin_eq hA (hart.trans hx_artin.symm)
   have hξy (i : Fin (card n)) : ξ i (N y) = ξ i x := congrFun (congrArg Prod.snd hNy) i
   simp_rw [← hξy] at hξ_antitone ⊢
   -- The group for `(f', y)` is `D.comap N`, as `N` keeps the absolute value. Its index is smaller:
@@ -453,7 +453,7 @@ lemma GaloisRep.Attached.local_global_of_eigencharacter_of_pos
   obtain ⟨hfin, hjump, hpoly⟩ :
       IsFiniteTypeAt r' A ∧ HasJumpsAt r' A (jumps κ.baseChange (card n)) ∧
         PolyKillsAt r' A s' (∏ i : Fin (card n), (X - C (ιℓ (ξ i (N y))))) := by
-    refine ih _ hlt hf'_iwahori he' hr' hAu ⟨s', _⟩ y k' hs'_frob hy_artin hy_val
+    refine ih _ hlt hf'_iwahori he' hr' hAu ⟨s', _⟩ y k' hs'_frob hy_artin
       (Nat.pos_of_mul_pos_left hk_pos) hξ_antitone ?_
     rw [hpull, MonoidHom.comp_apply, hNy, ← Subgroup.comap_comap]
   exact ⟨h_down.isFiniteTypeAt hfin, h_down.hasJumpsAt _ hjump,
@@ -463,9 +463,9 @@ lemma GaloisRep.Attached.local_global_of_eigencharacter_of_pos
 `r` be attached to the eigenform `f`, which at the split place `w` is a pro-`p` Iwahori eigenvector
 for `New.torusChar ξ`, with `‖ξ i ϖ‖` antitone in `i` for the uniformiser `ϖ = New.uniformizer w`.
 Let `A` lie above `w`, let `s⁻¹` act as the `q ^ k`-th power map on the residue field of `A`, and
-let `x`, of order `k`, have the class of `s` as local Artin symbol. Then (a) `r` is of finite type
-at `A` (`New.GaloisRep.IsFiniteTypeAt`: trivial on inertia near `1` away from `ℓ`, potentially
-crystalline above `ℓ`), (b) it has the Hodge–Tate jumps of `κ`, and (c)
+let the local Artin symbol of `x` be the class of `s`. This determines the order of `x` as `k`.
+Then (a) `r` is of finite type at `A` (`New.GaloisRep.IsFiniteTypeAt`: trivial on inertia near `1`
+away from `ℓ`, potentially crystalline above `ℓ`), (b) it has the Hodge–Tate jumps of `κ`, and (c)
 `∏ i, (X - ιℓ (ξ i x))` kills `s` (`New.GaloisRep.PolyKillsAt`). Parts (a) and (b) do not involve
 `s`, `x`, `k`; they stand here because one induction proves all three. Here `q = w.q` is the size
 of the residue field at `w` and `ιℓ` is the fixed isomorphism of `ℂ` with `ℚ̄_ℓ`. -/
@@ -475,13 +475,13 @@ lemma GaloisRep.Attached.local_global_of_eigencharacter
     (hr : Attached P r) (hξ_antitone : Antitone fun i : Fin (card n) ↦ ‖(ξ i (uniformizer w)).val‖)
     (hA : IsPlaceOver A w) (s : decompGroup Gal(Ω/E) A)
     (x : (IsDedekindDomain.HeightOneSpectrum.adicCompletion E w)ˣ) (k : ℕ)
-    (hs_frob : IsFrob A (w.q ^ k) s.val⁻¹) (hx_artin : localArtin Gal(Ω/E) A w x = s)
-    (hx_val : v x.val = WithZero.exp (-k : ℤ)) :
+    (hs_frob : IsFrob A (w.q ^ k) s.val⁻¹) (hx_artin : localArtin Gal(Ω/E) A w x = s) :
     IsFiniteTypeAt r A ∧
     HasJumpsAt r A (jumps κ (card n)) ∧
     PolyKillsAt r A s.val (∏ i : Fin (card n), (X - C (ιℓ (ξ i x)))) := by
+  have hx_val := hA.valuation_eq_of_localArtin_frob_pow hs_frob hx_artin
   obtain hk_pos | rfl : 0 < k ∨ k = 0 := k.eq_zero_or_pos.symm
-  · exact hr.local_global_of_eigencharacter_of_pos hf_iwahori he hA s x k hs_frob hx_artin hx_val
+  · exact hr.local_global_of_eigencharacter_of_pos hf_iwahori he hA s x k hs_frob hx_artin
       hk_pos (hf_iwahori.antitone_norm hξ_antitone hx_val)
   -- For `k = 0`, multiply `s` by positive powers of the symbol `φ⁻¹` of the uniformiser.
   obtain ⟨φ, hφ, hϖ⟩ : ∃ φ : decompGroup Gal(Ω/E) A,
@@ -490,7 +490,7 @@ lemma GaloisRep.Attached.local_global_of_eigencharacter
   obtain ⟨hfin, hjump, hφ_kill⟩ : IsFiniteTypeAt r A ∧ HasJumpsAt r A (jumps κ (card n)) ∧
       PolyKillsAt r A (φ⁻¹).val (∏ i : Fin (card n), (X - C (ιℓ (ξ i (uniformizer w))))) :=
     hr.local_global_of_eigencharacter_of_pos hf_iwahori he hA φ⁻¹ (uniformizer w) 1 (by simpa) hϖ
-      (by simp) one_pos hξ_antitone
+      one_pos hξ_antitone
   refine ⟨hfin, hjump, .of_mul_frob_pow hA hφ (by simp) hφ_kill fun m hm ↦ ?_⟩
   have h_frob : IsFrob A (w.q ^ m) (s * φ⁻¹ ^ m).val⁻¹ := by
     simpa using (hφ.pow m).mul_iff.2 hs_frob
@@ -498,7 +498,7 @@ lemma GaloisRep.Attached.local_global_of_eigencharacter
     simp [hx_artin, hϖ]
   have h_val : v (x * uniformizer w ^ m).val = WithZero.exp (-m : ℤ) := by simp [hx_val]
   obtain ⟨-, -, h_kill⟩ := hr.local_global_of_eigencharacter_of_pos hf_iwahori he hA _ _ m h_frob
-    h_art h_val hm (hf_iwahori.antitone_norm hξ_antitone h_val)
+    h_art hm (hf_iwahori.antitone_norm hξ_antitone h_val)
   simpa using h_kill
 
 end New
@@ -554,9 +554,9 @@ slot `i` and `1` elsewhere. Assume that slots with the same `d` lie in one block
 functional as in `New.IsExponent`) that is not zero on `y`, such that
 `∏ i, (X - ιℓ (θ i ϖ * d i ^ b))` kills `F * T ^ b` for every natural number `b`
 (`New.Patching.IsParahoricCompatible`). -/
-lemma isParahoricCompatible_galRep (hA : IsPlaceOver A w) (hϖ : v ϖ.val = WithZero.exp (-1))
+lemma isParahoricCompatible_galRep (hA : IsPlaceOver A w)
     (hϖ_artin : localArtin Gal(Ω/E) A w ϖ = s) (hs_frob : IsFrob A w.q s.val⁻¹)
-    (hu : v u.val = 1) (hu_artin : localArtin Gal(Ω/E) A w u = τ)
+    (hu_artin : localArtin Gal(Ω/E) A w u = τ)
     (hτ : τ.val ∈ inertiaGroup Gal(Ω/E) A) (hℓ : (ℓ : 𝓞 E) ∉ w.asIdeal) (hy : y ∈ x.val)
     (hy_ne : y ≠ 0) (f : ℕ → ℕ) {c : GL (Fin (card n)) (LocField w) → ℂ}
     (hy_type : y ∈ parahoricEigenspace (localFormRep V κ hw) f c)
@@ -568,6 +568,7 @@ lemma isParahoricCompatible_galRep (hA : IsPlaceOver A w) (hϖ : v ϖ.val = With
   -- `exists_sorted_isIwahoriEigen_of_diagGL_smul` gives characters `θ` with an exponent and, for a
   -- sorted rearrangement of them, an eigenvector `z` in the system `x`; local-global compatibility
   -- at `z` gives the polynomials.
+  have hu := hA.valuation_eq_one_of_localArtin_inertia hτ hu_artin
   cases Space.IsStd.eq_stdSpace V
   let ρ := localFormRep (stdSpace E n) κ hw
   obtain ⟨y_fixed, h_par⟩ := hy_type
@@ -593,34 +594,34 @@ lemma isParahoricCompatible_galRep (hA : IsPlaceOver A w) (hϖ : v ϖ.val = With
   -- if `g⁻¹` acts as the `w.q ^ k`-th power on the residue field and `g` is the local Artin symbol
   -- of `ε`, of order `k`, then `∏ i, (X - ιℓ (θ (σ i) ε))` kills `g`
   have h_poly (g : decompGroup Gal(Ω/E) A) (ε : (LocField w)ˣ) (k : ℕ)
-      (hg : IsFrob A (w.q ^ k) g.val⁻¹) (h_art : localArtin Gal(Ω/E) A w ε = g)
-      (hε : v ε.val = WithZero.exp (-(k : ℤ))) : GaloisRep.IsFiniteTypeAt x.galRep A ∧
+      (hg : IsFrob A (w.q ^ k) g.val⁻¹) (h_art : localArtin Gal(Ω/E) A w ε = g) :
+      GaloisRep.IsFiniteTypeAt x.galRep A ∧
       GaloisRep.PolyKillsAt x.galRep A g.val (∏ i, (X - C (ιℓ (θ (σ i) ε)))) :=
     ((x.attached_galRep hy hy_ne).local_global_of_eigencharacter z_eig z_form h_anti hA g ε k
-      hg h_art hε).imp_right And.right
+      hg h_art).imp_right And.right
   -- inertia has finite image, so an inertial `g` that comes from a unit `ε` is semisimple, with
   -- eigenvalues among the `ιℓ (θ i ε)`
   have h_inertia (g : decompGroup Gal(Ω/E) A) (ε : (LocField w)ˣ)
       (hg : g.val ∈ inertiaGroup Gal(Ω/E) A) (h_art : localArtin Gal(Ω/E) A w ε = g)
-      (hε : v ε.val = 1) (p : (PadicAlgCl ℓ)[X]) (hp : ∀ i, p.IsRoot (ιℓ (θ (σ i) ε))) :
+      (p : (PadicAlgCl ℓ)[X]) (hp : ∀ i, p.IsRoot (ιℓ (θ (σ i) ε))) :
       aeval (x.galRep g).val p = 0 := by
-    obtain ⟨h_fin, h_kill⟩ := h_poly g ε 0 (inv_mem hg) h_art hε
+    obtain ⟨h_fin, h_kill⟩ := h_poly g ε 0 (inv_mem hg) h_art
     exact h_fin.aeval_eq_zero_of_roots hℓ_unit hg h_kill p
       (by simpa [eval_prod, prod_eq_zero_iff, sub_eq_zero] using hp)
   refine ⟨fun p hp ↦ ?_, ?_, θ, h_exp, fun b ↦ ?_⟩
-  · exact h_inertia τ u hτ hu_artin hu p fun i ↦ by simpa only [hθ _ u hu] using hp (σ i)
+  · exact h_inertia τ u hτ hu_artin p fun i ↦ by simpa only [hθ _ u hu] using hp (σ i)
   · -- the commutator of `s` and `τ` is inertial and comes from the unit `1`
     have h_conj : IsFrob A 1 (s.val * τ.val * s.val⁻¹) := by
       convert IsFrob.conj hτ s.val
       exact s.prop.symm
     have h_comm : aeval (x.galRep (s * τ / s / τ)).val (X - 1 : (PadicAlgCl ℓ)[X]) = 0 :=
-      h_inertia (s * τ / s / τ) 1 (div_mem h_conj hτ) (by simp) (by simp) (X - 1) (by simp)
+      h_inertia (s * τ / s / τ) 1 (div_mem h_conj hτ) (by simp) (X - 1) (by simp)
     simpa [commute_iff_eq, div_eq_iff_eq_mul, Units.ext_iff, sub_eq_zero] using h_comm
   · -- `s * τ ^ b` is a geometric Frobenius that comes from `ϖ * u ^ b`
     have h_frob : IsFrob A (w.q ^ 1) (s * τ ^ b).val⁻¹ := by
       simpa using (zpow_mem hτ (-b)).mul_iff.2 hs_frob
     obtain ⟨-, h_kill, -⟩ :=
-      h_poly (s * τ ^ b) (ϖ * u ^ b) 1 h_frob (by simp [hϖ_artin, hu_artin]) (by simp [hϖ, hu])
+      h_poly (s * τ ^ b) (ϖ * u ^ b) 1 h_frob (by simp [hϖ_artin, hu_artin])
     rw [← Equiv.prod_comp σ]
     simpa [hθ _ u hu] using h_kill hℓ_unit
 
@@ -682,8 +683,8 @@ Hecke operator of `diag (ϖ, 1, …, 1)`, `F` the matrix of `s` and `T` that of 
 `tr (T M) • G(U) y = tr (G(F) T M) • y` through `ιℓ`, for every complex polynomial `G` and every
 matrix `M`: `U` acts like `F` on the image of `T`. -/
 lemma hecke_eq_frob_on_parahoricEigenspace (hA : IsPlaceOver A w)
-    (hϖ : v ϖ.val = WithZero.exp (-1)) (hϖ_artin : localArtin Gal(Ω/E) A w ϖ = s)
-    (hs_frob : IsFrob A w.q s.val⁻¹) (hu : v u.val = 1)
+    (hϖ_artin : localArtin Gal(Ω/E) A w ϖ = s)
+    (hs_frob : IsFrob A w.q s.val⁻¹)
     (hu_artin : localArtin Gal(Ω/E) A w u = τ) (hτ : τ.val ∈ inertiaGroup Gal(Ω/E) A)
     (hℓ : (ℓ : 𝓞 E) ∉ w.asIdeal) (hy : y ∈ x.val) (χ : LocField w → ℂ) (hχ : χ u ≠ 0)
     (hζ : χ u ^ (card n)! ≠ 1) (G : ℂ[X]) {M : Matrix n n (PadicAlgCl ℓ)}
@@ -697,6 +698,8 @@ lemma hecke_eq_frob_on_parahoricEigenspace (hA : IsPlaceOver A w)
   intro U F T
   let ρ := localFormRep V κ hw
   let S : Submodule ℂ (V.forms κ) := x.val ⊓ parahoricEigenspace ρ (min 1) (χ ∘ fun g ↦ g 0 0)
+  have hϖ : v ϖ.val = WithZero.exp (-1) := by
+    simpa using hA.valuation_eq_of_localArtin_frob_pow (m := 1) (by simpa using hs_frob) hϖ_artin
   -- Degree one. If the difference `z` of the two sides is not zero, `isParahoricCompatible_galRep`
   -- gives it an exponent `l` with characters `θ` and `l z ≠ 0`. But both `U` (seen by `l`) and `F`
   -- (on the image of `T`) act by `θ 0 ϖ`, so `l z = 0`.
@@ -720,7 +723,7 @@ lemma hecke_eq_frob_on_parahoricEigenspace (hA : IsPlaceOver A w)
       grind [Fin.val_ne_zero_iff]
     obtain ⟨τ_roots, comm, θ, ⟨l, hl, lz_ne⟩, sτ_roots⟩ :
         IsParahoricCompatible ρ z ϖ (fun i ↦ χ (diagGL (mulSingle i u) 0 0)) F (x.galRep τ).val :=
-      isParahoricCompatible_galRep hA hϖ hϖ_artin hs_frob hu hu_artin hτ hℓ hz z_ne _ z_type blocks
+      isParahoricCompatible_galRep hA hϖ_artin hs_frob hu_artin hτ hℓ hz z_ne _ z_type blocks
     have l_U : l (U y) = θ 0 ϖ * l y := by
       -- `U y` is `w.q ^ (card n - 1)` times the mean over `proIwahori` of
       -- `ρ (diag (ϖ, 1, …, 1)) y`, and this degree cancels the modulus factor in `torusChar`

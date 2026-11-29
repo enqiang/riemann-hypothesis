@@ -6,7 +6,7 @@ import Mathlib.AlgebraicGeometry.Sites.Fpqc
 import Mathlib.RingTheory.Henselian
 import Mathlib.RingTheory.PiTensorProduct
 import Mathlib.RingTheory.SimpleRing.Principal
-import TauCeti.AlgebraicGeometry.Scheme.AffinePoints
+public import TauCeti.AlgebraicGeometry.Frobenius.Iterate
 import TauCeti.RingTheory.MvPolynomial.Homogeneous
 public import Lib.Shimura.ThetaGroup
 public import Lib.Shimura.ThetaNormality.NormalGeneration
@@ -68,45 +68,40 @@ lemma natCast_eq_zero_of_over_charP {k : Type} [Field k] {l : ℕ} {B : CommRing
 
 variable {k : Type} {l : ℕ} [Field k] [CharP k l] [Fact l.Prime] (f : ℕ) (X Y : Over (Spec ⟨k⟩))
 
-/-- For a scheme `X` over a field `k` of prime characteristic `l`, there is an endomorphism of the
-underlying scheme that acts on `B`-valued points through `x ↦ x ^ l ^ f` on `B`, for every ring
-`B`. -/
-lemma exists_absFrobenius :
-    ∃ F : X.left ⟶ X.left, ∀ (B : CommRingCat) (t : Spec B ⟶ X.left),
-      t ≫ F =
-        specMap (frobPow (natCast_eq_zero_of_over_charP (l := l) (B := B) (t ≫ X.hom)) f) ≫ t := by
-  -- Glue the maps `Spec (x ↦ x ^ l ^ f) ≫ t` on the trivial open cover `⊤` of `X`.
-  refine (exists_hom_of_cover isOpenCover_top
-    (fun (_ : Unit) _ t _ ↦
-      specMap (frobPow (natCast_eq_zero_of_over_charP (l := l) (t ≫ X.hom)) f) ≫ t)
-    fun _ _ _ _ φ t _ _ ↦ ?_).imp fun F hF B t ↦ hF () B t landsIn_top
-  simp only [← map_comp_assoc]
-  congr 2
-  ext x
-  simp
-
-/-- For a scheme `X` over a field `k` of prime characteristic `l`, the absolute `l ^ f`-Frobenius of
-the underlying scheme. It acts on `B`-valued points through `x ↦ x ^ l ^ f` on `B`
-(`comp_absFrobenius`: `t ≫ absFrobenius f X = specMap (frobPow _ f) ≫ t`, where `frobPow` is that
-map on `B` and `specMap` its map on spectra), and this determines it. -/
+/-- The absolute `l ^ f`-Frobenius of the underlying scheme of `X` over a field of
+characteristic `l`, using Tau Ceti's iterated absolute Frobenius. -/
 noncomputable def absFrobenius : X.left ⟶ X.left :=
-  (exists_absFrobenius (l := l) f X).choose
+  X.left.iterateFrobenius l
+    (Scheme.natCast_eq_zero_of_hom X.hom (Scheme.natCast_spec_eq_zero (.of k))) f
 
+/-- On an affine point the absolute Frobenius is precomposition by the spectrum of the
+`l ^ f`-power map on its coordinate ring. -/
 lemma comp_absFrobenius {B : CommRingCat} (t : Spec B ⟶ X.left) :
     t ≫ absFrobenius f X =
-      specMap (frobPow (natCast_eq_zero_of_over_charP (B := B) (t ≫ X.hom)) f) ≫ t :=
-  (exists_absFrobenius f X).choose_spec B t
+      specMap (frobPow (natCast_eq_zero_of_over_charP (B := B) (t ≫ X.hom)) f) ≫ t := by
+  have hB := natCast_eq_zero_of_over_charP (l := l) (t ≫ X.hom)
+  have hSpecB : (l : Γ(Spec B, ⊤)) = 0 := by
+    simpa using congr((Scheme.ΓSpecIso B).inv $hB)
+  rw [absFrobenius, ← Scheme.iterateFrobenius_naturality hSpecB _]
+  congr 1
+  -- Compare on global sections, which also works for the zero ring.
+  refine AlgebraicGeometry.ext_of_isAffine (CommRingCat.hom_ext <| RingHom.ext fun s ↦ ?_)
+  let φ := CommRingCat.ofHom (frobPow hB f)
+  have h := congr($(Scheme.ΓSpecIso_naturality φ).hom s)
+  apply (Scheme.ΓSpecIso B).commRingCatIsoToRingEquiv.injective
+  rw [Scheme.iterateFrobenius_appTop_apply]
+  simp only [φ, CommRingCat.hom_comp, RingHom.comp_apply, CommRingCat.hom_ofHom,
+    frobPow_apply] at h
+  change (Scheme.ΓSpecIso B).hom.hom (s ^ l ^ f) =
+    (Scheme.ΓSpecIso B).hom.hom ((Spec.map φ).appTop.hom s)
+  rw [map_pow]
+  exact h.symm
 
 lemma absFrobenius_comm (g : X.left ⟶ Y.left) : absFrobenius f X ≫ g = g ≫ absFrobenius f Y :=
-  -- Test on ring-valued points, where both sides are given by `comp_absFrobenius`.
-  Scheme.hom_ext_of_forall_spec (by simp [← Category.assoc, comp_absFrobenius])
+  Scheme.iterateFrobenius_naturality _ _ g f
 
-lemma absFrobenius_apply (x : X.left) : absFrobenius f X x = x := by
-  -- Test on the spectrum of the residue field at `x`, which has a single point.
-  let t := X.left.fromSpecResidueField x
-  have ht (s : Spec (X.left.residueField x)) : t s = x := X.left.fromSpecResidueField_apply x s
-  calc absFrobenius f X x = (t ≫ absFrobenius f X) default := by rw [Scheme.Hom.comp_apply, ht]
-    _ = x := by rw [comp_absFrobenius, Scheme.Hom.comp_apply, ht]
+lemma absFrobenius_apply (x : X.left) : absFrobenius f X x = x :=
+  Scheme.iterateFrobenius_apply _ f x
 
 /-- Let `L` be a linear system (the data of a map to projective space) on a scheme `X` over a field
 of characteristic `l`. The pull-back of `L` along the absolute `l ^ f`-Frobenius has class `l ^ f`
@@ -115,19 +110,16 @@ lemma picClass_pull_absFrobenius {ι : Type} {L : LineBundle X.left ι} (hL : L.
     l ^ f • L.picClass = (L.pull (absFrobenius f X)).picClass := by
   -- `L.pow (l ^ f)` is indexed by tuples of indices. On the constant tuples its cover is that of
   -- `L` and its cocycle the `l ^ f`-th power of that of `L`.
-  rw [← picClass_pow]
   -- The Frobenius does not move the charts.
-  have h_opens (a : ι) : (L.pull (absFrobenius f X)).opens a = L.opens a := by
-    ext x
-    simp [absFrobenius_apply]
-  refine picClass_eq_of_le (fun a _ ↦ a) (fun a ↦ ?_) fun a b A t ht ↦ ?_
-  · exact le_iInf fun _ ↦ (h_opens a).le
-  · -- `L.transition a b` is regular on `L.opens a`, so it commutes with `x ↦ x ^ l ^ f`.
-    rw [h_opens] at ht
-    have h_frob : L.transition a b A (t ≫ absFrobenius f X) = L.transition a b A t ^ l ^ f := by
-      rw [comp_absFrobenius]
-      exact hL.isRegularOn_transition a b _ t ht
-    simpa [pow] using h_frob
+  have h_opens (a : ι) : (L.pull (absFrobenius f X)).opens a = L.opens a :=
+    SetLike.ext fun _ ↦ by simp [absFrobenius_apply]
+  refine (picClass_pow ..).symm.trans <| picClass_eq_of_le (fun a _ ↦ a)
+    (fun a ↦ le_iInf fun _ ↦ (h_opens a).le) fun a b A t ht ↦ ?_
+  -- `L.transition a b` is regular on `L.opens a`, so it commutes with `x ↦ x ^ l ^ f`.
+  have h_frob : L.transition a b A (t ≫ absFrobenius f X) = L.transition a b A t ^ l ^ f := by
+    rw [comp_absFrobenius]
+    exact hL.isRegularOn_transition a b _ t (h_opens a ▸ ht)
+  simpa [pow] using h_frob
 
 end AbsoluteFrobenius
 
@@ -227,6 +219,29 @@ lemma pow_transition_apply {X : Scheme} {ι : Type} (L : LineBundle X ι) {m : �
     {B : CommRingCat} (ξ : Spec B ⟶ X) :
     (L.pow m).transition c d B ξ = ∏ a : Fin m, L.transition (c a) (d a) B ξ := by
   simp [LineBundle.pow]
+
+open scoped Pointwise in
+/-- In the chart of `L.pow m` indexed by the constant tuple `i`, the coordinate sections evaluate
+at `ξ` to the degree-`m` monomials in the affine coordinates of `ξ` in the chart `i` of `L`. -/
+private lemma span_eval_coordSection_pow_eq_formSpan {k ι : Type} [CommRing k]
+    {X : Over (Spec (CommRingCat.of k))} {L : LineBundle X.left ι} {m : ℕ}
+    (h : (L.pow m).IsLinearSystem) {B : CommRingCat} [Algebra k B] (ξ : Spec B ⟶ X.left) (i : ι) :
+    span k (range fun c ↦ (coordSection (R := k) h c).val (fun _ ↦ i) B ξ) =
+      formSpan k (fun j ↦ L.transition i j B ξ) m := by
+  let x (j : ι) : B := L.transition i j B ξ
+  have h_eval (c : Fin m → ι) :
+      (coordSection (R := k) h c).val (fun _ ↦ i) B ξ = ∏ a : Fin m, x (c a) :=
+    pow_transition_apply _ _ c ξ
+  rw [show formSpan k x m = span k (range x ^ m) from span_pow ..]
+  congr 1
+  ext y
+  rw [mem_pow_iff_prod]
+  constructor
+  · rintro ⟨c, rfl⟩
+    exact ⟨fun a ↦ x (c a), fun a ↦ mem_range_self (c a), (h_eval c).symm⟩
+  · rintro ⟨g, hg, rfl⟩
+    choose c hc using hg
+    exact ⟨c, by simp [h_eval, hc]⟩
 
 /-- Let `L` be a projective embedding (finitely many coordinates) of a scheme `X` over a ring `k`,
 let `t` be a section of `L ^ m`, given as a value `t c` at `B`-valued points in each chart `c` (an
@@ -333,13 +348,9 @@ lemma eventually_span_coordSection {k F ι : Type} [CommRing k] [IsNoetherianRin
   -- Since `ξ` is scheme-theoretically dominant, a section vanishing at `ξ` is zero.
   have ev_inj : Function.Injective ev := (injective_iff_map_eq_zero _).2
     (eq_zero_of_apply_eq_zero_of_dominant ξ ((landsIn_iInf ξ).2 fun _ ↦ hi))
-  -- The coordinate indexed by an `m`-tuple evaluates to the corresponding monomial in `x`.
   have h_forms : formSpan k x m ≤ span k (ev '' range (coordSection h)) := by
-    refine (span_pow ..).le.trans (span_mono fun y hy ↦ ?_)
-    obtain ⟨g, hg, rfl⟩ := mem_pow_iff_prod.1 hy
-    choose c hc using hg
-    have h_monomial : ev (coordSection h c) = ∏ a : Fin m, x (c a) := pow_transition_apply _ _ c ξ
-    exact ⟨coordSection h c, mem_range_self c, by simp [h_monomial, hc]⟩
+    rw [← range_comp']
+    exact (span_eval_coordSection_pow_eq_formSpan h ξ i).ge
   refine eq_top_iff'.2 fun ⟨t, ht, _⟩ ↦ ?_
   suffices h_form : t (fun _ ↦ i) B ξ ∈ formSpan k x m from
     (apply_mem_span_image_iff_mem_span ev_inj).1 (h_forms h_form)

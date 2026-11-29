@@ -105,6 +105,8 @@ def mainPairPoint : ℕ := 7 * (D.m / 2) + D.k / 2
 lemma k_add_six_le_t : D.k + 6 ≤ D.t :=
   (Nat.add_le_add_right D.k_le_r 6).trans D.r_add_six_le_t
 
+/-- For any sign `s : ℤˣ`, `D.signPoint s` lies in the closed interval from `1`
+to `D.t`. -/
 lemma signPoint_mem_Icc (s : ℤˣ) : D.signPoint s ∈ Set.Icc 1 D.t := by
   grind [signPoint, D.ten_thousand_le_m, D.hundred_mul_m_le_k, D.k_add_six_le_t]
 
@@ -137,6 +139,8 @@ lemma exponent_add_mainPairPoint_le_liftWeight (v : D.Φ) :
   have h_w : D.k + D.t + 1 ≤ D.liftWeight j v := D.k_add_t_add_one_le_liftWeight j v
   grind [mainPairPoint]
 
+/-- If `w` is not a chosen place, raising `D.chiMLocal` to any integer power `n`
+evaluates to `1` at `w`. -/
 lemma chiMLocal_zpow_eq_one_of_not_isChosen (n : ℤ) (w : New.FinPlace D.E) (hw : ¬D.IsChosen w) :
     (D.chiMLocal ^ n) w = 1 := by
   rw [Pi.pow_apply, D.chiMLocal_eq_one_of_not_isChosen hw, one_zpow]

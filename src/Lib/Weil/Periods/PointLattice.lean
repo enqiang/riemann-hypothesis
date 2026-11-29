@@ -58,26 +58,6 @@ lemma smul_le_iff_forall {c : 𝔸f E} {A B : Submodule (Ô E) (ι → 𝔸f E)}
     c • A ≤ B ↔ ∀ y ∈ A, c • y ∈ B :=
   Submodule.map_le_iff_le_comap
 
-/-- A matrix `P` over the finite adeles with a left inverse (`HasLeftInv P`) is primitive (integral
-with an integral left inverse) if, for every vector `c`, the vector `P c` is integral if and only
-if `c` is. -/
-lemma isPrimitiveMatrix_of_mulVec_mem_iff {κ : Type} [Fintype κ] [DecidableEq κ]
-    {P : Matrix ι κ (𝔸f E)} (h_inv : HasLeftInv P)
-    (h_int : ∀ c : κ → 𝔸f E, (∀ i : ι, (P *ᵥ c) i ∈ Ô E) ↔ ∀ j : κ, c j ∈ Ô E) :
-    IsPrimitiveMatrix (Ô E) P := by
-  -- Some invertible `b` makes `P * b` primitive, with left inverse `L`. Then `b` is integral.
-  obtain ⟨b, -, hPb_int : IsIntMatrix (Ô E) (P * b.val), L, hL_int : IsIntMatrix (Ô E) L,
-    hLb : L * (P * b.val) = 1⟩ := isValuationPair_Ô.exists_isPrimitiveMatrix_mul h_inv
-  have hP : IsIntMatrix (Ô E) P :=
-    fun i j ↦ by simpa using (h_int (Pi.single j 1)).2 (single_mem_intVectors j) i
-  have hb : IsIntMatrix (Ô E) b.val := fun i j ↦ by
-    have h_col : ∀ k : ι, (P *ᵥ b.val.col j) k ∈ Ô E := fun k ↦ by
-      simpa [mulVec, dotProduct, Matrix.mul_apply] using hPb_int k j
-    exact (h_int (b.val.col j)).1 h_col i
-  refine ⟨hP, b.val * L, hb.mul hL_int, ?_⟩
-  calc b.val * L * P = b.val * (L * (P * b.val)) * b⁻¹.val := by simp [Matrix.mul_assoc]
-    _ = 1 := by rw [hLb, Matrix.mul_one, Units.mul_inv]
-
 namespace Space
 
 variable {ε : ι → ℤˣ} (V : Space E ι ε)
@@ -247,17 +227,23 @@ lemma stringProj_eq_self_iff : Y.stringProj y = y ↔ ∀ a : X, y (Y.indexEquiv
   simp [funext_iff, Y.indexEquiv.forall_congr_right.symm, stringProj_apply_inl,
     stringProj_apply_inr, eq_comm]
 
+/-- The projection to `X^⊥` is idempotent. -/
 lemma stringProj_stringProj (y : ι → 𝔸f E) : Y.stringProj (Y.stringProj y) = Y.stringProj y :=
   stringProj_eq_self_iff.2 (stringProj_apply_inl y)
 
+/-- A vector lies in the intersection `Λ'⁻` of the lattice of `x` with `X^⊥` if and only if it lies
+in the lattice of `x` and is fixed by the projection to `X^⊥`. -/
 lemma mem_latticeMinus : y ∈ Y.latticeMinus x ↔ y ∈ V.lattice x ∧ Y.stringProj y = y := by
   simp only [latticeMinus, Submodule.mem_inf, Submodule.restrictScalars_mem, LinearMap.mem_range]
   refine and_congr_right fun _ ↦ ⟨?_, fun h ↦ ⟨y, h⟩⟩
   rintro ⟨z, rfl⟩
   exact stringProj_stringProj z
 
+/-- A vector lies in the projection `Λ'⁺` of the lattice of `x` to `X^⊥` if and only if it is the
+projection of a vector of the lattice. -/
 lemma mem_latticePlus : y ∈ Y.latticePlus x ↔ ∃ z ∈ V.lattice x, Y.stringProj z = y := Iff.rfl
 
+/-- Vectors of the projection `Λ'⁺` are fixed by the projection to `X^⊥`. -/
 lemma stringProj_eq_of_mem_latticePlus (hy : y ∈ Y.latticePlus x) : Y.stringProj y = y := by
   obtain ⟨z, -, rfl⟩ := mem_latticePlus.1 hy
   exact stringProj_stringProj z
@@ -267,8 +253,10 @@ lemma stringProj_smul_of_mem_latticePlus (hy : y ∈ Y.latticePlus x) :
     Y.stringProj (c • y) = c • y := by
   rw [map_smul, stringProj_eq_of_mem_latticePlus hy]
 
+/-- The intersection `Λ'⁻` is contained in the lattice of `x`. -/
 lemma latticeMinus_le_lattice : Y.latticeMinus x ≤ V.lattice x := inf_le_left
 
+/-- The intersection `Λ'⁻` is contained in the projection `Λ'⁺`. -/
 lemma latticeMinus_le_latticePlus : Y.latticeMinus x ≤ Y.latticePlus x :=
   fun y hy ↦ mem_latticePlus.2 ⟨y, mem_latticeMinus.1 hy⟩
 
@@ -370,12 +358,21 @@ lemma formFin_star_smul_mem {A : Submodule (Ô E) (ι → 𝔸f E)} (h_le : c �
   exact (mem_latticePlus_iff_formFin (stringProj_eq_of_mem_latticePlus hz)).1 hz _
     (smul_le_iff_forall.1 h_le y hy)
 
-/-- Let `Λ₁⁻`, `Λ₂⁻` be the intersections with `X^⊥` of the lattices of `x`, `x'`, and `Λ₁⁺`,
-`Λ₂⁺` their projections to `X^⊥`. An inclusion `c Λ₁⁻ ⊆ Λ₂⁻` gives `c̄ Λ₂⁺ ⊆ Λ₁⁺` by duality. -/
-lemma star_smul_latticePlus_le (h_le : c • Y.latticeMinus x ≤ Y.latticeMinus x') :
-    star c • Y.latticePlus x' ≤ Y.latticePlus x :=
-  smul_le_iff_forall.2 fun _ hz ↦ (mem_latticePlus_iff_formFin
-    (stringProj_smul_of_mem_latticePlus hz)).2 (formFin_star_smul_mem h_le hz)
+/-- Multiplication by `c` sends the intersection lattice at `x` into that at `x'` exactly when
+multiplication by `star c` sends the projection lattice at `x'` into that at `x`. -/
+lemma smul_latticeMinus_le_iff :
+    c • Y.latticeMinus x ≤ Y.latticeMinus x' ↔ star c • Y.latticePlus x' ≤ Y.latticePlus x := by
+  constructor
+  · intro h_le
+    exact smul_le_iff_forall.2 fun _ hz ↦ (mem_latticePlus_iff_formFin
+      (stringProj_smul_of_mem_latticePlus hz)).2 (formFin_star_smul_mem h_le hz)
+  · intro h_le
+    refine smul_le_iff_forall.2 fun z hz ↦ (mem_latticeMinus_iff_formFin
+      (stringProj_smul_of_mem_latticePlus (latticeMinus_le_latticePlus hz))).2 ?_
+    intro y hy
+    have hy_star := smul_le_iff_forall.1 h_le y hy
+    have h_int := (mem_latticeMinus_iff_formFin (mem_latticeMinus.1 hz).2).1 hz _ hy_star
+    rwa [← Space.formFin_star_smul, star_star] at h_int
 
 /-- Let `Λ'⁻` and `Λ'⁺` be the intersection with `X^⊥` and the projection to `X^⊥` of the lattice
 of `x`. An inclusion `c Λ'⁺ ⊆ Λ'⁻` gives `c̄ Λ'⁺ ⊆ Λ'⁻` by duality. -/
@@ -439,16 +436,18 @@ lemma exists_lattice_inclXFin_mul_eq [HasPrimitiveRoot5040 E]
   obtain ⟨B, hB, hB_span⟩ := Y.exists_isPrimitiveMatrix_basis x
   let T (u : Gf E ι) : Matrix ι (Fin s) (𝔸f E) := (V.xFin * u.val)⁻¹.val * B
   have h_mem (u : Gf E ι) (c : Fin s → 𝔸f E) :
-      B *ᵥ c ∈ Y.latticeMinus u ↔ ∀ i : ι, (T u *ᵥ c) i ∈ Ô E := by
+      B *ᵥ c ∈ Y.latticeMinus u ↔ T u *ᵥ c ∈ intVectors (Ô E) ι := by
+    change _ ↔ ∀ i : ι, (T u *ᵥ c) i ∈ Ô E
     simp only [T, mem_latticeMinus, and_iff_left ((hB_span _).2 ⟨c, rfl⟩), Space.mem_lattice,
       mulVec_mulVec]
   have hB' : IsPrimitiveMatrix (Ô E) (T x') := by
-    obtain ⟨hB_int, L, hL_int, hLB : L * T x = 1⟩ := hB
+    obtain ⟨⟨L, hLB : L * T x = 1⟩, h_int⟩ :=
+      isValuationPair_Ô.isPrimitiveMatrix_iff_mulVec_mem_intVectors.1 hB
     have h_inv : HasLeftInv (T x') := ⟨L * (V.xFin * x.val)⁻¹.val * (V.xFin * x'.val).val,
       by simpa [T, Matrix.mul_assoc] using hLB⟩
-    refine isPrimitiveMatrix_of_mulVec_mem_iff h_inv fun c ↦ ?_
+    refine isValuationPair_Ô.isPrimitiveMatrix_iff_mulVec_mem_intVectors.2 ⟨h_inv, fun c ↦ ?_⟩
     rw [← h_mem, ← h_minus, h_mem]
-    exact ⟨fun hc j ↦ by simpa [hLB] using hL_int.mulVec hc j, hB_int.mulVec⟩
+    exact h_int c
   have h_gram (u : Gf E ι) : (T u)ᴴ * T u = Bᴴ * V.J.map (algebraMap E (𝔸f E)) * B := by
     simp only [T, ← Space.gram_frame_inv u, conjTranspose_mul, Matrix.mul_assoc]
   obtain ⟨k, hk, hkB⟩ : ∃ k ∈ stdLevel E ι, k.val.val * T x = T x' :=

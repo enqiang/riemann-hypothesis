@@ -105,6 +105,28 @@ lemma map_finMultiplier_div_norm_sq :
 
 variable {σ}
 
+/-- A finite adele has valuation one at every place exactly when multiplication by it
+preserves and reflects integrality. -/
+lemma forall_valuation_eq_one_iff_mul_mem_Ô {F : Type*} [Field F] [NumberField F] {t : 𝔸f F} :
+    (∀ w : FinPlace F, Valued.v (t w) = 1) ↔ ∀ z : 𝔸f F, t * z ∈ Ô F ↔ z ∈ Ô F := by
+  constructor
+  · intro ht z
+    simp [mem_Ô, map_mul, ht]
+  · intro h_dual w
+    have h_single (z : 𝔸f F) (x : LocField w) :
+        z * singleAdele w x ∈ Ô F ↔ Valued.v (x * z w) ≤ 1 := by
+      rw [mem_Ô, ← and_forall_ne w]
+      -- `map_mul` would split `Valued.v (x * z w)`, so it is left out.
+      simp +contextual [mul_comm x, -map_mul]
+    have h_local (x : LocField w) : Valued.v (x * t w) ≤ 1 ↔ Valued.v x ≤ 1 := by
+      rw [← h_single, h_dual, ← one_mul (singleAdele w x), h_single]
+      simp
+    -- Test this with `x = 1` and with the inverse of a uniformiser.
+    refine LE.le.eq_of_not_lt (by simpa using (h_local 1).2 (by simp)) ?_
+    rw [← v_uniformizer_inv_mul_le_one_iff, h_local, ← mul_one (uniformizer w).val⁻¹,
+      v_uniformizer_inv_mul_le_one_iff]
+    simp
+
 /-- Let `selfDualAddChar` be the additive character of the finite adeles for which `Ô` is self-dual.
 If a ring endomorphism `σ` of `ℂ` takes `selfDualAddChar z` to `selfDualAddChar (t z)` for all `z`,
 then `t` is a unit at every finite place. -/
@@ -115,19 +137,7 @@ lemma v_eq_one_of_map_selfDualAddChar {t : 𝔸f E}
   have h_dual (z : 𝔸f E) : t * z ∈ Ô E ↔ z ∈ Ô E := by
     rw [← forall_selfDualAddChar_mul_eq_one_iff, ← forall_selfDualAddChar_mul_eq_one_iff z]
     simp_rw [mul_assoc t, ← hψ, map_eq_one_iff σ σ.injective]
-  have h_single (z : 𝔸f E) (x : LocField w) :
-      z * singleAdele w x ∈ Ô E ↔ Valued.v (x * z w) ≤ 1 := by
-    rw [mem_Ô, ← and_forall_ne w]
-    -- `map_mul` would split `Valued.v (x * z w)`, so it is left out.
-    simp +contextual [mul_comm x, -map_mul]
-  have h_local (x : LocField w) : Valued.v (x * t w) ≤ 1 ↔ Valued.v x ≤ 1 := by
-    rw [← h_single, h_dual, ← one_mul (singleAdele w x), h_single]
-    simp
-  -- Test this with `x = 1` and with the inverse of a uniformiser.
-  refine LE.le.eq_of_not_lt (by simpa using (h_local 1).2 (by simp)) ?_
-  rw [← v_uniformizer_inv_mul_le_one_iff, h_local, ← mul_one (uniformizer w).val⁻¹,
-    v_uniformizer_inv_mul_le_one_iff]
-  simp
+  exact forall_valuation_eq_one_iff_mul_mem_Ô.2 h_dual w
 
 /-- If `R ∩ R̄ = ∅` and `b b̄` is a unit at every finite place, then `b` is the product of an adele
 of norm one and a unit `a` of the ring `Ô` of integral finite adeles that equals 1 at the places of
@@ -174,6 +184,8 @@ lemma exists_unitary_mul_unit {b : 𝔸f E} {R : Set (FinPlace E)} (hR : R.IsCon
 /-! ### Maps that scale finite translations -/
 
 omit [WeilData E] in
+/-- Matrix-vector multiplication by `(scalarFin n u).val.val` on `x : n → 𝔸f E`
+equals scaling `x` by `u.val`. -/
 lemma scalarFin_mulVec (u : unitary (𝔸f E)) (x : n → 𝔸f E) :
     (scalarFin n u).val.val *ᵥ x = u.val • x := by
   simp [scalarFin]

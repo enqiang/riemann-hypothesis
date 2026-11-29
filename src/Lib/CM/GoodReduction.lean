@@ -7,6 +7,7 @@ import Mathlib.RingTheory.PiTensorProduct
 public import Lib.CM.Sigma.Basic
 import Lib.CM.Sigma.ThetaSections
 import Lib.General.NumberTheory.SUnitsAndClassNumber
+import TauCeti.Analysis.SpecialFunctions.Elliptic.Torsion
 
 /-!
 # CM lattices as multiples of fractional ideals, and good reduction of CM curves
@@ -177,7 +178,7 @@ lemma QuadField.exists_cmLattice_latticeModule_eq_scaledIdeal [PrimeSevenModEigh
   -- `𝔠` is a lattice `L 1` in `ℂ`. Neither `ω / 2` nor `ω̄ / 2` preserves it, so some `t = l / 2`,
   -- `l ∈ L 1`, has `ω t, ω̄ t ∉ L 1`. Then `℘''(t) ≠ 0`, and scaling the lattice makes
   -- `℘''(t) = 2`.
-  have b : Basis (Fin 2) ℤ 𝔠.val :=
+  let b : Basis (Fin 2) ℤ 𝔠.val :=
     finBasisOfFinrankEq ℤ 𝔠 (by rw [fractionalIdeal_rank, rank, finrank_eq_two])
   let L (c : ℂˣ) : PeriodPair := ⟨c * b 0, c * b 1, linearIndependent_mul_basis b c⟩
   have mem_iff (c : ℂˣ) (z : ℂ) : z ∈ (L c).lattice ↔ z ∈ scaledIdeal d (c, 𝔠) := by
@@ -197,7 +198,8 @@ lemma QuadField.exists_cmLattice_latticeModule_eq_scaledIdeal [PrimeSevenModEigh
   have h_ne : 3 * ℘[L 1] (l / 2) ^ 2 - (L 1).g₂ / 4 ≠ 0 := by
     have h_cubic : 4 * ℘[L 1] (l / 2) ^ 3 - (L 1).g₂ * ℘[L 1] (l / 2) - (L 1).g₃ = 0 := by
       rw [← (L 1).derivWeierstrassP_sq _ ht,
-        (derivWeierstrassP_eq_zero_iff (L 1) ht).2 (by rwa [add_halves]), zero_pow two_ne_zero]
+        ((L 1).derivWeierstrassP_eq_zero_iff (l / 2)).2 (by rwa [two_mul, add_halves]),
+        zero_pow two_ne_zero]
     -- a common root of the cubic and its derivative `12 x² - g₂` would kill its discriminant
     grind [weierstrass_disc_ne_zero (L 1)]
   lift c to ℂˣ using (ne_zero_pow four_ne_zero (hc.trans_ne h_ne)).isUnit
@@ -348,7 +350,8 @@ lemma scaledDisc_congr (hu₁ : u₁ ∉ L.lattice) (h_sub : u₁ - u₂ ∈ L.l
 lemma IsOrderTwo.weierstrassP_cubic_eq_zero (hu : L.IsOrderTwo u) :
     4 * ℘[L] u ^ 3 - L.g₂ * ℘[L] u - L.g₃ = 0 := by
   rw [← L.derivWeierstrassP_sq u hu.notMem,
-    (derivWeierstrassP_eq_zero_iff L hu.notMem).2 hu.add_self_mem, zero_pow two_ne_zero]
+    (L.derivWeierstrassP_eq_zero_iff u).2 (by simpa [two_mul] using hu.add_self_mem),
+    zero_pow two_ne_zero]
 
 /-- If `u₁`, `u₂`, `u₃` are points of order two whose sum is a period, then `℘(u₁) ≠ ℘(u₂)`. -/
 lemma IsOrderTwo.weierstrassP_ne (h₁ : L.IsOrderTwo u₁) (h₂ : L.IsOrderTwo u₂)
@@ -506,15 +509,15 @@ end PeriodPair
 namespace New
 
 open PeriodPair QuadField Submodule
-variable {p : ℕ} [Fact p.Prime] {x y : ℂ_[p]}
+variable {K : Type*} [NormedField K] [IsUltrametricDist K] {x y : K}
 
-/-- The difference of two integral elements of `ℂ_[p]` is integral. -/
+/-- The difference of two integral elements of an ultrametric normed field is integral. -/
 lemma norm_sub_le_one (hx : ‖x‖ ≤ 1) (hy : ‖y‖ ≤ 1) : ‖x - y‖ ≤ 1 := by
   simpa [sub_eq_add_neg] using
     (IsUltrametricDist.norm_add_le_max x (-y)).trans (max_le hx (by rwa [norm_neg]))
 
-/-- If two elements `x, y` of `ℂ_[p]` have an integral sum and a product of norm `> 1`, then the
-norm of that product is `‖x‖²` (the two norms are equal). -/
+/-- If two elements `x, y` of an ultrametric normed field have an integral sum and a product of
+norm `> 1`, then the norm of that product is `‖x‖²` (the two norms are equal). -/
 lemma norm_sq_eq_of_norm_add_le_one (h_add : ‖x + y‖ ≤ 1) (h_mul : 1 < ‖x * y‖) :
     ‖x‖ ^ 2 = ‖x * y‖ := by
   have h_eq : ‖x‖ = ‖y‖ := by
@@ -524,11 +527,11 @@ lemma norm_sq_eq_of_norm_add_le_one (h_add : ‖x + y‖ ≤ 1) (h_mul : 1 < ‖
     exact h_mul.not_ge ((mul_le_of_le_one_left (norm_nonneg y) h_add.1).trans h_add.2)
   simp [h_eq, sq]
 
-/-- Let `s, s', s₀` be functions with values in `ℂ_[p]` on a finite group such that, for all `c`,
-`s(c) + s'(c) + s₀(c)` and `s(c) s'(g c)` are integral and `s(g c) s₀(g c) = -s(c)`. Then `s` is
-integral: a norm `‖s(c)‖ > 1` would be replaced by its square root at each step `c ↦ g c`, and the
-steps return to `c`. -/
-lemma norm_le_one_of_cycle {G : Type*} [Group G] [Finite G] (g : G) {s s' s₀ : G → ℂ_[p]}
+/-- Let `s, s', s₀` be functions with values in an ultrametric normed field on a finite group such
+that, for all `c`, `s(c) + s'(c) + s₀(c)` and `s(c) s'(g c)` are integral and `s(g c) s₀(g c) =
+-s(c)`. Then `s` is integral: a norm `‖s(c)‖ > 1` would be replaced by its square root at each
+step `c ↦ g c`, and the steps return to `c`. -/
+lemma norm_le_one_of_cycle {G : Type*} [Group G] [Finite G] (g : G) {s s' s₀ : G → K}
     (h_sum : ∀ c : G, ‖s c + s' c + s₀ c‖ ≤ 1) (h_dual : ∀ c : G, ‖s c * s' (g * c)‖ ≤ 1)
     (h_step : ∀ c : G, s (g * c) * s₀ (g * c) = -s c) (c : G) : ‖s c‖ ≤ 1 := by
   have halve (c : G) (hc : 1 < ‖s c‖) : ‖s (g * c)‖ ^ 2 = ‖s c‖ := by
@@ -793,10 +796,10 @@ lemma norm_disc_eq_one {p : ℕ} [Fact p.Prime] {d : ℕ} (C : CMLattice d) [Pri
 
 end CMLattice
 
-/-- For a prime `p`, an element of `ℂ_[p]` of the form `x u + y v` with `x, y` integral and
+/-- In an ultrametric normed field, an element of the form `x u + y v` with `x, y` integral and
 `‖u‖, ‖v‖ < 1` has norm `< 1`. -/
-lemma norm_lt_one_of_eq_mul_add_mul {p : ℕ} [Fact p.Prime] {x y : ℂ_[p]} (hx : ‖x‖ ≤ 1)
-    (hy : ‖y‖ ≤ 1) {u v z : ℂ_[p]} (hz : z = x * u + y * v) (hu : ‖u‖ < 1) (hv : ‖v‖ < 1) :
+lemma norm_lt_one_of_eq_mul_add_mul {x y : K} (hx : ‖x‖ ≤ 1)
+    (hy : ‖y‖ ≤ 1) {u v z : K} (hz : z = x * u + y * v) (hu : ‖u‖ < 1) (hv : ‖v‖ < 1) :
     ‖z‖ < 1 := by
   subst hz
   refine (IsUltrametricDist.norm_add_le_max _ _).trans_lt (max_lt ?_ ?_)

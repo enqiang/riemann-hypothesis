@@ -11,7 +11,6 @@ public import Lib.General.Groups.CharacterTheory
 public import Lib.Shimura.ComplexTheta.AppellHumbertData
 public import New.Spanning.Frames.FixedLines
 public import New.Spanning.RemainingTerms.Size
-import Lib.Shimura.Uniformisation.HolomorphicFamilies
 import New.Spanning.Frames.FiniteDepth
 import New.Spanning.Frames.FiniteShells
 import New.Spanning.MainTerm.GlobalToLocal
@@ -86,15 +85,6 @@ attribute [local instance low] Fintype.ofFinite
 
 variable {E : Type} [Field E] [CMType E] {𝔰 : Shape} {S : Filling E 𝔰} [ok : S.IsAdmissible]
   {V : Type} [NormedAddCommGroup V] [InnerProductSpace ℂ V]
-
-/-- In a unitary representation `ρ` of a finite group, a central idempotent `z` of the group algebra
-(an idempotent whose coefficients form a class function) acts as an orthogonal projection. -/
-lemma _root_.New.IsCentralProj.isSymmetricProjection {H : Type} [Group H] [Fintype H]
-    {ρ : Representation ℂ H V} (hρ : ∀ (s : H) (x y : V), ⟪ρ s x, ρ s y⟫_ℂ = ⟪x, y⟫_ℂ)
-    {z : MonoidAlgebra ℂ H} (hz : IsCentralProj z) :
-    (ρ.asAlgebraHom z).IsSymmetricProjection :=
-  have h_idem : IsIdempotentElem z := hz.1
-  ⟨h_idem.map ρ.asAlgebraHom, hz.self_adjoint ρ 1 (innerₛₗ ℂ) hρ⟩
 
 open scoped Classical in
 variable (S) in

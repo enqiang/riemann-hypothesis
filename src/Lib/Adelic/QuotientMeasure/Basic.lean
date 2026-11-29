@@ -4,11 +4,14 @@ public import Mathlib.MeasureTheory.Group.ModularCharacter
 public import Mathlib.Probability.IdentDistrib
 public import Mathlib.Analysis.CStarAlgebra.Classes
 public import Mathlib.Topology.Algebra.ProperAction.Basic
+import TauCeti.MeasureTheory.Group.OrbitCutoff.Discrete
+import TauCeti.MeasureTheory.Measure.Haar.Unique
 import Mathlib.Dynamics.Ergodic.Action.Regular
 import Mathlib.Topology.Algebra.ProperAction.Torsor
 import Mathlib.Topology.Separation.CompletelyRegular
 import Mathlib.Topology.Sheaves.Presheaf
 public import Lib.Speed
+public import TauCeti.MeasureTheory.Measure.Count.Topology
 import Lib.General.Measure.IdempotentKernel
 
 /-!
@@ -272,6 +275,15 @@ lemma measurePreserving_orbitMeasure [IsInvInvariant ν] [c : HasCutoff ν X] :
     MeasurePreserving (fun p : X × H ↦ p.2 • p.1) ((orbitMeasure ν μ).prod ν) μ :=
   (isCutoff_chosenCutoff ν).measurePreserving
 
+/-- Unfold the orbit measure in the second factor of a product, keeping the first variable fixed. -/
+@[to_additive measurePreserving_prod_addOrbitMeasure]
+lemma measurePreserving_prod_orbitMeasure [IsInvInvariant ν] [HasCutoff ν X]
+    {Z : Type*} [MeasurableSpace Z] (m : Measure Z) [SFinite m] :
+    MeasurePreserving (fun p : (Z × X) × H ↦ (p.1.1, p.2 • p.1.2))
+      ((m.prod (orbitMeasure ν μ)).prod ν) (m.prod μ) :=
+  ((MeasurePreserving.id m).prod measurePreserving_orbitMeasure).comp
+    (measurePreserving_prodAssoc m (orbitMeasure ν μ) ν)
+
 /-- Let the action of H on X have a cutoff for the inversion invariant measure ν and let the
 invariant measure μ be positive on nonempty open sets. An H-stable property that holds almost
 everywhere for the quotient measure `New.orbitMeasure` holds on a dense subset of X. -/
@@ -287,6 +299,16 @@ lemma dense_of_ae_orbitMeasure [IsInvInvariant ν] [c : HasCutoff ν X] [Topolog
       quasiMeasurePreserving_fst.ae h_ae
     exact h_ae_prod.mono fun z hz ↦ subset_closure (h_stable z.2 z.1 hz)
   exact .of_closure (dense_of_ae h_full)
+
+/-- A nonnegative integrable invariant function with zero integral for the orbit measure
+vanishes on a dense set if the original measure is positive on nonempty open sets. -/
+lemma dense_eq_zero_of_integral_orbitMeasure_eq_zero [IsInvInvariant ν] [HasCutoff ν X]
+    [TopologicalSpace X] [BorelSpace X] [μ.IsOpenPosMeasure] {ρ : X → ℝ}
+    (hρ_nonneg : 0 ≤ ρ) (hρ_inv : ∀ (a : H) (x : X), ρ (a • x) = ρ x)
+    (hρ_int : Integrable ρ (orbitMeasure ν μ)) (h_zero : ∫ x, ρ x ∂orbitMeasure ν μ = 0) :
+    Dense {x | ρ x = 0} :=
+  dense_of_ae_orbitMeasure (fun a x hx ↦ (hρ_inv a x).trans hx)
+    ((integral_eq_zero_iff_of_nonneg hρ_nonneg hρ_int).1 h_zero)
 
 /-- Unfolding for `lintegral`: let `ν` be an s-finite, inversion-invariant measure on `H`, and `μ`
 an s-finite, `H`-invariant measure on `X`. Suppose the action has a cutoff, meaning a measurable
@@ -343,65 +365,44 @@ lemma tsum_toReal_smul_of_tsum_eq_one {I : Type*} {f : I → ℝ≥0∞} (h : �
     rw [← tsum_toReal_eq h_fin, h, toReal_one]
   simp [tsum_mul_right, ← Complex.ofReal_tsum, h_real]
 
+/-! ### Existence of cutoffs -/
+
+section
+variable [AddGroup H] [AddAction H X] [MeasurableAdd H] [MeasurableVAdd₂ H X]
+  {ν : Measure H} [SFinite (α := H) ν] [IsAddRightInvariant ν]
+
+/-- A proper additive action admits an orbit cutoff. Apply the multiplicative theorem to
+the same action through the type synonym `Multiplicative H`. -/
+instance hasAddCutoff_of_proper [TopologicalSpace H] [TopologicalSpace X] [SigmaCompactSpace X]
+    [T2Space X] [OpensMeasurableSpace X] [ProperVAdd H X] [IsFiniteMeasureOnCompacts ν]
+    [NeZero ν] : HasAddCutoff ν X := by
+  let μ : Measure (Multiplicative H) := ν
+  have : MeasurableMul (Multiplicative H) :=
+    ⟨measurable_const_add (M := H), measurable_add_const (M := H)⟩
+  have : MeasurableSMul₂ (Multiplicative H) X := ⟨‹MeasurableVAdd₂ H X›.measurable_vadd⟩
+  have : ProperSMul (Multiplicative H) X := ⟨‹ProperVAdd H X›.isProperMap_vadd_pair⟩
+  have : μ.IsMulRightInvariant := ⟨‹ν.IsAddRightInvariant›.map_add_right_eq_self⟩
+  have : SFinite μ := ‹SFinite ν›
+  have : IsFiniteMeasureOnCompacts μ := ‹IsFiniteMeasureOnCompacts ν›
+  have : NeZero μ := ‹NeZero ν›
+  obtain ⟨β, hβ⟩ := (hasOrbitCutoff_of_properSMul (ν := μ) (X := X)).exists_isOrbitCutoff
+  exact ⟨β, hβ.measurable, hβ.lintegral_smul⟩
+end
+
 variable (Γ N : Subgroup G) [DiscreteTopology Γ] [Group H] [MulAction H X] [MeasurableMul H]
   [MeasurableSMul₂ H X]
   {ν : Measure H} [SFinite (α := H) ν] [IsMulRightInvariant ν] [TopologicalSpace H]
 
-/-! ### Existence of cutoffs -/
-
-open scoped Classical in
 /-- A proper action of `H` on a σ-compact Hausdorff space `X` has a cutoff (a measurable weight with
 integral one over each orbit) for every nonzero s-finite right-invariant measure `ν` on `H` that is
-finite on compact sets. -/
-@[to_additive hasAddCutoff_of_proper]
-instance hasCutoff_of_proper [TopologicalSpace X] [c : SigmaCompactSpace X] [T2Space X]
+finite on compact sets. Tau Ceti constructs the weight using the first set in a compact exhaustion
+whose orbit preimage has positive measure. -/
+@[to_additive existing hasAddCutoff_of_proper]
+instance hasCutoff_of_proper [TopologicalSpace X] [SigmaCompactSpace X] [T2Space X]
     [OpensMeasurableSpace X] [ProperSMul H X] [IsFiniteMeasureOnCompacts ν] [NeZero ν] :
     HasCutoff ν X := by
-  -- Exhaust `X` by compact sets `K n` and let `t n x = ν {h | h • x ∈ K n}`, finite by properness
-  -- and constant on orbits. On the orbit of `x` take the least `n` with `t n x > 0`; the cutoff is
-  -- `(t n x)⁻¹` on `K n` and `0` elsewhere.
-  obtain ⟨K, hK, h_cover⟩ : ∃ K : ℕ → Set X, (∀ n, IsCompact (K n)) ∧ ⋃ n, K n = univ :=
-    c.isSigmaCompact_univ
-  let t (n : ℕ) (x : X) : ℝ≥0∞ := ν {h : H | h • x ∈ K n}
-  have h_pos (x : X) : ∃ n : ℕ, 0 < t n x := by
-    -- the sets `{h | h • x ∈ K n}` cover `H`, and `ν ≠ 0`
-    by_contra! h_null
-    have h_union : ⋃ n : ℕ, {h : H | h • x ∈ K n} = univ := by
-      simp [← ofPred_exists, ← mem_iUnion, h_cover]
-    have h_zero : ν univ = 0 := by
-      rw [← h_union]
-      exact measure_iUnion_null fun n ↦ nonpos_iff_eq_zero.1 (h_null n)
-    exact NeZero.ne ν (measure_univ_eq_zero.1 h_zero)
-  have h_fin (n : ℕ) (x : X) : t n x ≠ ∞ := by
-    -- properness: the elements of `H` that move `x` into a compact set form a compact set
-    have h_compact : IsCompact {h : H | h • x ∈ K n} := by
-      simpa using ProperSMul.isCompact_setOfPred_inter_nonempty (G := H)
-        (isCompact_singleton (x := x)) (hK n)
-    exact h_compact.measure_ne_top
-  have h_inv (n : ℕ) (x : X) (g : H) : t n (g • x) = t n x := by
-    simpa [mul_smul] using measure_preimage_mul_right ν g {h | h • x ∈ K n}
-  have h_meas (n : ℕ) : Measurable (t n) :=
-    measurable_measure_prodMk_right (measurable_smul (hK n).measurableSet)
-  let β (x : X) : ℝ≥0∞ := (K (Nat.find (h_pos x))).indicator (t (Nat.find (h_pos x)))⁻¹ x
-  have hβ_meas : Measurable β :=
-    .find (fun n ↦ (h_meas n).inv.indicator (hK n).measurableSet)
-      (fun n ↦ h_meas n measurableSet_Ioi) h_pos
-  refine ⟨β, hβ_meas, fun x ↦ ?_⟩
-  set n : ℕ := Nat.find (h_pos x) with hn
-  have hβ (h : H) : β (h • x) =
-      ((fun g : H ↦ g • x) ⁻¹' K n).indicator (fun _ ↦ (t n x)⁻¹) h := by
-    simp [β, indicator, h_inv, hn]
-  simp only [hβ]
-  rw [lintegral_indicator_const (measurable_smul_const x (hK n).measurableSet)]
-  exact ENNReal.inv_mul_cancel (Nat.find_spec (h_pos x)).ne' (h_fin n x)
-
-/-- On a discrete group `H` with measurable singletons, the counting measure is a Haar measure. -/
-@[to_additive /-- On a discrete additive group with measurable singletons, the counting measure is
-a Haar measure. -/]
-instance [DiscreteTopology H] : IsHaarMeasure (count (α := H)) where
-  lt_top_of_isCompact _ hK := count_apply_lt_top.2 hK.finite_of_discrete
-  map_mul_left_eq_self := map_mul_left_eq_self count
-  open_pos _ _ hU := count_ne_zero hU
+  obtain ⟨β, hβ⟩ := (hasOrbitCutoff_of_properSMul (ν := ν) (X := X)).exists_isOrbitCutoff
+  exact ⟨β, hβ.measurable, hβ.lintegral_smul⟩
 
 /-! ### Cosets of a subgroup and subgroups of discrete subgroups -/
 
@@ -586,23 +587,16 @@ lemma isMulRightInvariant_of_finite_covolume (_h_finite : IsFiniteMeasure (Γ.qu
     simpa [ne, ENNReal.mul_eq_right, -withDensity_apply] using h_scale
   rw [h_mod, h_one, one_smul]
 
-instance [CompactSpace G] : IsMulRightInvariant μ := by
-  -- The trivial subgroup is a lattice of a compact group.
-  apply isMulRightInvariant_of_finite_covolume (Γ := ⊥)
-  rw [quotMeasure_bot]
-  infer_instance
+instance [CompactSpace G] : IsMulRightInvariant μ :=
+  isMulRightInvariant_of_isHaarMeasure_of_isFiniteMeasure μ
 
 instance [IsMulRightInvariant μ] : IsInvInvariant μ := by
-  -- `μ.inv` and `μ` are left invariant, so both are multiples of the Haar measure normalized on
-  -- `K = K₀ ∪ K₀⁻¹`; the factors agree because `K` is symmetric.
+  -- The two measures agree on the symmetric set `K₀ ∪ K₀⁻¹` of positive finite measure.
   obtain ⟨K₀⟩ : Nonempty (TopologicalSpace.PositiveCompacts G) := inferInstance
   let K : TopologicalSpace.PositiveCompacts G := K₀ ⊔ K₀.map _ continuous_inv (isOpenMap_inv G)
-  have h_mass : μ.inv K = μ K := by simp [K, union_comm, ← Set.inv_preimage, preimage_preimage]
-  constructor
-  calc
-    μ.inv = μ.inv K • haarMeasure K := haarMeasure_unique _ K
-    _ = μ K • haarMeasure K := by rw [h_mass]
-    _ = μ := (haarMeasure_unique μ K).symm
+  refine ⟨isMulLeftInvariant_eq_of_apply_eq μ.inv μ
+    (measure_pos_of_nonempty_interior μ K.interior_nonempty).ne' K.isCompact.measure_lt_top.ne ?_⟩
+  simp [K, union_comm, ← Set.inv_preimage, preimage_preimage]
 
 variable (μ)
 

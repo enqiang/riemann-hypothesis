@@ -177,18 +177,17 @@ lemma exists_eq_hodgeMatrix (U : Matrix ι ι BdR) :
   simp [← ext_iff, hW₀, hu, tUnit, uncurry, field, hodgeMatrix, diagonal, Matrix.mul_apply,
     Algebra.smul_def]
 
-/-- Cramer's rule for one column: if `W *ᵥ a = c • V` and `a i = 1`, then `det W = c * det W'`,
-where `W'` is `W` with the column `i` replaced by `V`. -/
-lemma _root_.Matrix.det_eq_mul_det_updateCol_of_mulVec_eq_smul_of_apply_eq_one {n R : Type*}
+/-- Cramer's rule for one column: if `W *ᵥ a = c • V`, then replacing column `i` of `W` by
+`V` gives a matrix whose determinant times `c` is `W.det * a i`. -/
+lemma _root_.Matrix.det_mul_apply_eq_mul_det_updateCol_of_mulVec_eq_smul {n R : Type*}
     [Fintype n] [DecidableEq n] [CommRing R] {W : Matrix n n R} {a V : n → R} {c : R} {i : n}
-    (h_mulVec : W *ᵥ a = c • V) (h_one : a i = 1) :
-    W.det = c * (W.updateCol i V).det := by
-  have h_cramer : cramer W (W *ᵥ a) = W.det • a := by
-    rw [cramer_eq_adjugate_mulVec, mulVec_mulVec, adjugate_mul, smul_mulVec, one_mulVec]
-  calc W.det = cramer W (W *ᵥ a) i := by
-        rw [h_cramer, Pi.smul_apply, h_one, _root_.smul_eq_mul, mul_one]
+    (h_mulVec : W *ᵥ a = c • V) : W.det * a i = c * (W.updateCol i V).det := by
+  -- Multiply by the identity with column `i` replaced by `a`. Its determinant is `a i`.
+  calc W.det * a i = (W * (1 : Matrix n n R).updateCol i a).det := by
+        rw [det_mul, ← cramer_apply]
+        simp
     _ = c * (W.updateCol i V).det := by
-      rw [h_mulVec, map_smul, Pi.smul_apply, cramer_apply, _root_.smul_eq_mul]
+      rw [mul_updateCol, Matrix.mul_one, h_mulVec, det_updateCol_smul]
 
 /-- The column step of the Hodge frame: let `a` be supported where the weight is `k i`, with
 `W a = t V`. Then replacing the column `i` of the identity by `a` turns `W · diag (t ^ k)` into
@@ -283,8 +282,8 @@ lemma exists_isHodgeFrame (Γ : Type*) [Group Γ] [OverGp Γ p] {F : Filter Γ} 
       simpa [mulVec, dotProduct, toLin'_apply] using congrFun (LinearMap.mem_ker.1 a_ker) m
   choose V hV using h_t_dvd
   have h_mulVec : W *ᵥ ((↑) ∘ a) = tPeriod • V := funext hV
-  have h_det : W.det = tPeriod * (W.updateCol i V).det :=
-    det_eq_mul_det_updateCol_of_mulVec_eq_smul_of_apply_eq_one h_mulVec (i := i) (by simp [a_one])
+  have h_det : W.det = tPeriod * (W.updateCol i V).det := by
+    simpa [a_one] using det_mul_apply_eq_mul_det_updateCol_of_mulVec_eq_smul (i := i) h_mulVec
   -- `W'` occurs in a factorisation: replace the column `i` of `Y` by `Y a` and `k i` by `k i + 1`.
   have h_supp (x : ι) : k x = k i ∨ a x = 0 := (a_supp x).imp_left fun h_neg ↦ neg_injective h_neg
   have h_mem : W.updateCol i V ∈ S := by

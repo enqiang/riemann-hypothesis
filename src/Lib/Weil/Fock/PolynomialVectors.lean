@@ -5,11 +5,9 @@ import Mathlib.Analysis.Calculus.Deriv.Star
 import Mathlib.LinearAlgebra.Matrix.FiniteDimensional
 public import Lib.GLn.SchurModule.Basic
 public import Lib.Weil.Fock.Basic
-import Lib.Cohomology.Etale.Basic
 import Lib.DiscreteSeries.Theta.FockDualPair
 import Lib.General.Analysis.HolomorphicIntegrals
 import Lib.General.LinearAlgebra.MatricesNearIdentity
-import Lib.General.Measure.HaarModulus
 import Lib.Weil.Fock.WeightedNorms
 
 /-!

@@ -57,6 +57,7 @@ def IsNuSplitPlace (ν : ℕ) (x : FrobeniusDatum E) : Prop :=
 abbrev primeBelowPlus (w : FinPlace E) : FinPlace (maximalRealSubfield E) :=
   w.below (maximalRealSubfield E)
 
+/-- The prime of `F` below `star w` is the prime of `F` below `w`. -/
 lemma primeBelowPlus_star (w : FinPlace E) : primeBelowPlus (star w) = primeBelowPlus w := by
   ext x
   have h_star : star (algebraMap _ (𝓞 E) x) = algebraMap _ (𝓞 E) x :=
@@ -64,6 +65,8 @@ lemma primeBelowPlus_star (w : FinPlace E) : primeBelowPlus (star w) = primeBelo
   change algebraMap _ (𝓞 E) x ∈ (star w).asIdeal ↔ algebraMap _ (𝓞 E) x ∈ w.asIdeal
   rw [mem_star_place, h_star]
 
+/-- The prime of `F` below the place of a Frobenius datum `x` has the same norm `q` as that place.
+-/
 lemma q_primeBelowPlus (x : FrobeniusDatum E) : (primeBelowPlus x.place).q = x.place.q :=
   (x.prime_q.pow_eq_iff.1
     (Ideal.absNorm_pow_inertiaDeg (primeBelowPlus x.place).asIdeal x.place.asIdeal)).left
@@ -84,15 +87,19 @@ def conjPlus : Gal(Ω/maximalRealSubfield E) :=
       change cmConj (algebraMap E Ω x) = algebraMap E Ω x
       rw [cmConj_algebraMap, mem_maximalRealSubfield_iff_star_eq.1 x.property] }
 
+/-- The restriction map `toGalPlus` is an open embedding of topological groups. -/
 lemma isOpenEmbedding_toGalPlus : Topology.IsOpenEmbedding (toGalPlus E) :=
   isOpenEmbedding_galois_restrict (toGalPlus E) fun _ _ ↦ rfl
 
+/-- The index of the image of `Gal(Ω/E)` in `Gal(Ω/F)` is 2. -/
 lemma index_range_toGalPlus : (toGalPlus E).range.index = 2 := by
   rw [index_range_eq_finrank_of_smul_eq_smul (K := maximalRealSubfield E) (L := E)
     (toGalPlus E) (fun _ _ ↦ rfl), Algebra.IsQuadraticExtension.finrank_eq_two]
 
+/-- The element `conjPlus` is a complex conjugation in `Gal(Ω/F)`. -/
 lemma isComplexConj_conjPlus : IsComplexConj (conjPlus E) := isComplexConj_cmConj
 
+/-- The square of `conjPlus` is the identity. -/
 lemma conjPlus_mul_self : conjPlus E * conjPlus E = 1 := isComplexConj_conjPlus.mul_self
 
 lemma isFrob_toGalPlus_iff {A : ClosurePlace} {q : ℕ} {g : Gal(Ω/E)} :
@@ -103,9 +110,11 @@ lemma toGalPlus_mem_inertiaGroup_iff {A : ClosurePlace} {g : Gal(Ω/E)} :
     toGalPlus E g ∈ inertiaGroup Gal(Ω/maximalRealSubfield E) A ↔ g ∈ inertiaGroup Gal(Ω/E) A :=
   Iff.rfl
 
+/-- The cyclotomic character commutes with the restriction map `toGalPlus`. -/
 lemma cyclotomicChar_toGalPlus (g : Gal(Ω/E)) :
     cyclotomicChar Ω ℓ (toGalPlus E g) = cyclotomicChar Ω ℓ g := rfl
 
+/-- Conjugation in `Gal(Ω/E)` maps under `toGalPlus` to conjugation by `conjPlus`. -/
 lemma toGalPlus_conjGal (g : Gal(Ω/E)) :
     toGalPlus E (conjGal g) = conjPlus E * toGalPlus E g * conjPlus E := rfl
 
@@ -132,18 +141,24 @@ lemma exists_toGalPlus_eq_ite (σ : Gal(Ω/maximalRealSubfield E)) :
 def ofGalPlus (σ : Gal(Ω/maximalRealSubfield E)) : Gal(Ω/E) := (exists_toGalPlus_eq_ite σ).choose
 
 open Classical in
+/-- The image under `toGalPlus` of `ofGalPlus σ` is `σ` if `σ` lies in the range of `toGalPlus`, and
+`σ * conjPlus E` otherwise. -/
 lemma toGalPlus_ofGalPlus (σ : Gal(Ω/maximalRealSubfield E)) :
     toGalPlus E (ofGalPlus σ) = if σ ∈ (toGalPlus E).range then σ else σ * conjPlus E :=
   (exists_toGalPlus_eq_ite σ).choose_spec
 
+/-- If `σ` lies in the range of `toGalPlus`, then `toGalPlus` maps `ofGalPlus σ` to `σ`. -/
 lemma toGalPlus_ofGalPlus_of_mem {σ : Gal(Ω/maximalRealSubfield E)}
     (hσ : σ ∈ (toGalPlus E).range) : toGalPlus E (ofGalPlus σ) = σ :=
   (toGalPlus_ofGalPlus σ).trans (ite_eq_left hσ)
 
+/-- If `σ` does not lie in the range of `toGalPlus`, then `toGalPlus` maps `ofGalPlus σ` to `σ *
+conjPlus E`. -/
 lemma toGalPlus_ofGalPlus_of_notMem {σ : Gal(Ω/maximalRealSubfield E)}
     (hσ : σ ∉ (toGalPlus E).range) : toGalPlus E (ofGalPlus σ) = σ * conjPlus E :=
   (toGalPlus_ofGalPlus σ).trans (ite_eq_right hσ)
 
+/-- The map `ofGalPlus` is a left inverse of `toGalPlus`. -/
 @[simp] lemma ofGalPlus_toGalPlus (g : Gal(Ω/E)) : ofGalPlus (toGalPlus E g) = g :=
   isOpenEmbedding_toGalPlus.injective (toGalPlus_ofGalPlus_of_mem ⟨g, rfl⟩)
 
@@ -228,6 +243,7 @@ def cyclotomicPlus : Gal(Ω/maximalRealSubfield E) →* ℤ_[ℓ]ˣ :=
 lemma cyclotomicPlus_apply (g : Gal(Ω/maximalRealSubfield E)) :
     cyclotomicPlus ℓ E g = cyclotomicChar Ω ℓ (ofGalPlus g) := rfl
 
+/-- The character `cyc⁺` of `G_F` is continuous. -/
 lemma continuous_cyclotomicPlus : Continuous (cyclotomicPlus ℓ E) :=
   ((continuous_cyclotomicChar ℓ).comp continuous_ofGalPlus).congr fun g ↦
     (cyclotomicPlus_apply g).symm
@@ -296,6 +312,7 @@ lemma tateTwistPlus_ρ_eq_one {ν : ℕ} (e : ℕ) {g : Gal(Ω/maximalRealSubfie
     (hg : cyclotomicPlusMod ℓ E ν g = 1) : (tateTwistPlus ℓ E ν e).ρ g = 1 :=
   LinearMap.ext fun a ↦ (tateTwistPlus_ρ ν e g a).trans (by simp [hg])
 
+/-- If `cyc⁺` is `1` at `g`, then `cyc⁺` modulo `ℓ ^ ν` is `1` at `g`. -/
 lemma cyclotomicPlusMod_eq_one (ν : ℕ) {g : Gal(Ω/maximalRealSubfield E)}
     (hg : cyclotomicPlus ℓ E g = 1) : cyclotomicPlusMod ℓ E ν g = 1 := by
   simp [cyclotomicPlusMod, hg]
@@ -342,6 +359,8 @@ def familyPrimes [Finite I] (x : I → FrobeniusDatum E) :
   (Set.toFinite (placesDividing (maximalRealSubfield E) ℓ ∪
     Set.range fun i : I ↦ primeBelowPlus (x i).place)).toFinset
 
+/-- A prime `u` of `F` lies in `familyPrimes ℓ x` if and only if it contains `ℓ` or is the prime
+below the place of some member of `x`. -/
 lemma mem_familyPrimes [Finite I] {x : I → FrobeniusDatum E}
     {u : FinPlace (maximalRealSubfield E)} :
     u ∈ familyPrimes ℓ x ↔
@@ -440,6 +459,7 @@ structure HasKummerType (ν e : ℕ) (ψ : Gal(Ω/E) → ZMod (ℓ ^ ν)) : Prop
 
 namespace HasKummerType
 
+/-- A function of Kummer type sends `1` to `0`. -/
 lemma map_one {ν e : ℕ} {ψ : Gal(Ω/E) → ZMod (ℓ ^ ν)} (hψ : HasKummerType ν e ψ) : ψ 1 = 0 := by
   simpa using hψ.map_mul (a := 1) (b := 1) (_root_.map_one _) (_root_.map_one _)
 
@@ -672,7 +692,7 @@ lemma exists_apply_eq_nsmul_of_mem_evenClasses {ν e : ℕ} {w : FrobeniusDatum 
   have h_notMem : ↑(ℓ ^ ν) ∉ (primeBelowPlus w.place).asIdeal :=
     fun h ↦ hℓ (w.place.isPrime.mem_of_pow_mem ν (by simpa using h))
   let : Module (ZMod (ℓ ^ ν)) (Unit → QuotSpan (ℓ ^ ν : ↑O)) :=
-    AddCommGroup.zmodModule fun _ ↦ funext fun _ ↦ nsmul_quot_eq_zero rfl.dvd _
+    AddCommGroup.zmodModule (nsmul_pi_quot_eq_zero dvd_rfl)
   obtain ⟨h_coc, -, -, h_locallyConstant⟩ := mem_selmerModule_iff.1 hz.1
   have h_add : ∀ g ∈ inertiaGroup Gal(Ω/maximalRealSubfield E) w.valuationSubring,
       ∀ k ∈ inertiaGroup Gal(Ω/maximalRealSubfield E) w.valuationSubring,
@@ -715,7 +735,7 @@ theorem IsKummerMap.nsmul_apply_tameGenerator_eq_zero {ν e : ℕ} {I : Type} [F
     exists_apply_eq_nsmul_of_mem_evenClasses (hw j).1 (hγ j) (w j).isPlaceOver.tameGenerator.2 hz
   -- The values of `z` form a module over `ℤ/ℓ^ν`, in which `n = 2 ψ(φ_j) a`.
   let : Module (ZMod (ℓ ^ ν)) (Unit → QuotSpan (ℓ ^ ν : ↑O)) :=
-    AddCommGroup.zmodModule fun _ ↦ funext fun _ ↦ nsmul_quot_eq_zero rfl.dvd _
+    AddCommGroup.zmodModule (nsmul_pi_quot_eq_zero dvd_rfl)
   obtain ⟨a, ha⟩ : ∃ a : ZMod (ℓ ^ ν), (n : ZMod (ℓ ^ ν)) = 2 * ψ (w j).frob * a := hn
   have h_kill : (2 * ψ (w j).frob) • z (γ j) = 0 := by
     rwa [← Nat.cast_smul_eq_nsmul (ZMod (ℓ ^ ν)), ZMod.natCast_zmod_val,

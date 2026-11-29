@@ -6,7 +6,7 @@ import Mathlib.MeasureTheory.Integral.Pi
 public import New.Determinant.AuxiliaryForms.DeepLevelPoincarePeriod
 public import New.Determinant.AuxiliaryForms.PathData
 public import Lib.Adelic.AutomorphicForms.Cuspidality
-import Lib.Adelic.TraceFormula.OrbitalUnfolding
+import Lib.Adelic.AutomorphicForms.RealConvolution
 import Lib.DiscreteSeries.FlenstedJensen.PsiKTypes
 import New.Appendix.DiscreteSeries.PositionGroup
 import New.OneLift.ComparisonOperator.ExchangeData
@@ -185,7 +185,7 @@ lemma New.Exchange.HasDeepLevelSizes.pow_places_le_div
   have hA : 8 * (card n + 1) ^ 2 < A := h_size.rank_sq_lt
   have hN : N < A := h_size.exponent_lt
   have hβ₁₆ : 16 ≤ β := h_size.sixteen_le
-  have exponent_le : 1 + 2 * card n ^ 2 + 2 * A + (N + 2 * (3 * A)) ≤ 20 * A := by nlinarith
+  have exponent_le : 1 + 2 * card n ^ 2 + 2 * A + (N + 2 * (3 * A)) ≤ 20 * A := by grind
   rw [le_div_iff₀ (by positivity), le_div_iff₀ (by positivity)]
   calc
     _ ≤ (β * β ^ (2 * card n ^ 2) * β ^ (2 * A)) ^ D.f * (β ^ N * (β * β) ^ (3 * A)) ^ D.f *
@@ -229,8 +229,6 @@ noncomputable def New.Exchange.typeKernelMajorant (l : NumberField.InfinitePlace
     (A : ℕ) (u : GInf D.E s) : ℝ :=
   ∏ w : NumberField.InfinitePlace D.E, (l w).formalDegree * (2 / ‖(u w).val.val‖) ^ (2 * A)
 
--- Keeps definitional checks from unfolding the finite sums.
-seal Finset.univ in
 /-- Let the parameters `l w` have large gaps for `4 A` and entries bounded by `L`. Then
 `typeKernelMajorant l A`, the product over the infinite places `w` of the formal degree of `l w`
 times `(2 / ‖u w‖) ^ (2 A)`, is integrable over the real points `u`. Under the size conditions for
@@ -251,7 +249,8 @@ lemma New.Exchange.integral_typeKernelMajorant_le {l : NumberField.InfinitePlace
   have tail (w : NumberField.InfinitePlace D.E) :
       Integrable (factor w) ∧ ∫ g : USign s, factor w g ≤ C :=
     integral_tail_le (hg := h_gap w) (hl w) (2 * A) (by lia)
-  refine ⟨.fintype_prod fun w ↦ (tail w).left, ?_⟩
+  -- `(… :)`: matching `∏ i, ?f i (u i)` against the goal would unfold the product.
+  refine ⟨(Integrable.fintype_prod fun w ↦ (tail w).left :), ?_⟩
   calc ∫ u : GInf D.E s, ∏ w, factor w (u w)
     _ = ∏ w, ∫ g : USign s, factor w g := integral_fintype_prod_volume_eq_prod factor
     _ ≤ C ^ D.f := (prod_le_prod₀ (fun w _ ↦ by positivity [formalDegree_pos (h_gap w)])
@@ -361,14 +360,13 @@ lemma New.Exchange.norm_le_half_of_firstMinimum_lt {l : NumberField.InfinitePlac
 omit [Nonempty n] in
 /-- Let `y` be a function on the group of `V` whose Petersson product with `x ↦ φ ((x ⊕ 1) ω)` is
 zero for all forms `φ` on `Z = V ⊕ ⟨1⟩` of type `l'` and level `K`, where the parameters `l' w` have
-large gaps for `2 A` and `8 (card n + 1)² < A`. Fix a real point `α` and put `c g = ∏ w, conj ((l'
-w).dsCoeff ((α w)⁻¹ * g w * ω w))`, the translated coefficient for `l'`. Then the Poincaré series
-over the rational points `γ` of `Z` of `c` times the indicator of `K` at the finite part
-(`poincareKernel`), centred at `x ⊕ 1`, has zero period against `y` over the quotient of the group
-of `V` by its rational points (`quotMeasure`). -/
+large gaps for `2 A`. Fix a real point `α` and put `c g = ∏ w, conj ((l' w).dsCoeff ((α w)⁻¹ * g w *
+ω w))`, the translated coefficient for `l'`. Then the Poincaré series over the rational points `γ`
+of `Z` of `c` times the indicator of `K` at the finite part (`poincareKernel`), centred at `x ⊕ 1`,
+has zero period against `y` over the quotient of the group of `V` by its rational points
+(`quotMeasure`). -/
 lemma New.Exchange.poincare_period_translatedCoeff_eq_zero
     {l' : NumberField.InfinitePlace D.E → HCParam (s ⊕ᵥ (1 : Unit → ℤˣ))}
-    (hA : 8 * (card n + 1) ^ 2 < A)
     (h_gap' : ∀ w : NumberField.InfinitePlace D.E, (l' w).HasLargeGap (2 * A))
     {ω : GInf D.E (s ⊕ᵥ (1 : Unit → ℤˣ))} {y : G D.E s → ℂ}
     {K : Subgroup (Gf D.E (n ⊕ Unit))} [IsLevel K]
@@ -381,18 +379,17 @@ lemma New.Exchange.poincare_period_translatedCoeff_eq_zero
         ((G.inlLine D.E s x)⁻¹ * γ * G.inlLine D.E s h) * y h ∂V.quotMeasure = 0 := by
   -- The Poincaré series is, up to the nonzero formal degrees, the conjugate of the value at
   -- `G.sum (h, 1) * (ω, 1)` of a form `Q` of type `l'` and level `K` on `Z`; the series converges
-  -- to a form by the decay of the coefficient.
+  -- to a form by projecting a compactly supported bump.
   let Z : Space D.E (n ⊕ Unit) (s ⊕ᵥ 1) := V.sum (signedSpace D.E 1)
   let term (γ : Z.Γ) (h : G D.E s) : ℂ :=
     poincareKernel (translatedCoeff l' α ω) K ((G.inlLine D.E s x)⁻¹ * γ.val * G.inlLine D.E s h)
   let deg : ℂ := ∏ w, (l' w).formalDegree
   have deg_ne : deg ≠ 0 := by simp [deg, prod_ne_zero_iff, (formalDegree_pos (h_gap' _)).ne']
-  have h_order : 8 * card (n ⊕ Unit) ^ 2 < 2 * A := by grind [card_sum, card_unit]
   let centreInv : G D.E (s ⊕ᵥ 1) := (G.sum (x, 1) * (α, 1))⁻¹
   obtain ⟨Q, hQ⟩ : ∃ Q : levelSpace (Z.formRep (typeKernel l' (s ⊕ᵥ 1))) K,
       ∀ g : G D.E (s ⊕ᵥ 1), conj (Q.val g) = ∑' γ : Z.Γ,
         typeKernel l' (s ⊕ᵥ 1) (centreInv * γ * g).1 * Set.indicator K 1 (centreInv * γ * g).2 :=
-    Z.exists_kernel_form h_order (isCuspKernel_typeKernel h_gap') centreInv K
+    Z.exists_kernel_form (isCuspKernel_typeKernel h_gap') centreInv K
   have conj_Q (h : G D.E s) :
       conj (Q.val (G.sum (h, 1) * (ω, 1))) = deg * ∑' γ : Z.Γ, term γ h := by
     rw [hQ, ← tsum_mul_left]
@@ -439,7 +436,7 @@ lemma New.Exchange.norm_realConv_translatedCoeff_le
   let slice (r : GInf D.E s) : ℂ := translatedCoeff l' α ω (inl s 1 ∘ r)
   have key : Integrable slice ∧
       ‖0 - vol • realConv slice y x‖ ≤ vol * sliceConst A α ω * S * (10 / m) := by
-    rw [← poincare_period_translatedCoeff_eq_zero h_size.rank_sq_lt h_gap' h_orth x α]
+    rw [← poincare_period_translatedCoeff_eq_zero h_gap' h_orth x α]
     exact norm_poincare_period_sub_le hy hS Fact.out hy_level h_size.pow_le_norm_gridLevelGen
       h_size.dim_le
       h_size.rank_sq_lt h_gap' (by positivity) x h_large (h_size.places_le.trans h_size.beta_le_m)

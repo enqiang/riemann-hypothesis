@@ -173,6 +173,7 @@ the entries of l (a unit vector for ⟨·,·⟩ = `New.gramForm` when each l w i
 noncomputable abbrev ofAlgForm (s : n → ℤˣ) : ↥(AlgForm n κ e) →ₗ[ℂ] G E s → ℂ :=
   algFormCoeff (E := E) (e := e) s (gramForm (n := n) (highestVector κ l))
 
+/-- Shows that any standard space `V` of sign `1` equals `stdSpace E n`. -/
 lemma Space.IsStd.eq_stdSpace (V : Space E n 1) [IsStd V] : V = stdSpace E n := ext point_eq_one
 
 /-- Induction principle for standard spaces (all signs `1`, point the identity matrix). To prove a
@@ -434,6 +435,8 @@ section
 
 omit [DecidableEq Φ]
 
+/-- Shows that for `h : IsHCParam κ e l` and any place `w`, the family `l w` is
+injective. -/
 lemma IsHCParam.injective (h : IsHCParam κ e l) (w : Φ) : (l w).Injective := (h w).1
 
 /-- Here `hcParameter κ e N w p` = 2μ_p + N − 1 − 2p is entry p of twice μ + ρ in rank N, for the
@@ -449,9 +452,8 @@ lemma IsHCParam.eq_hcParameter (h : IsHCParam κ e l) (w : Φ) (i : n) :
     simpa [Fin.exists_iff] using (h w).2
   have hv_inj : v.Injective := fun j k hjk ↦ h.injective w (by rw [hv j, hv k, hjk])
   have hv_bij : v.Bijective := (bijective_iff_injective_and_card v).2 ⟨hv_inj, by simp⟩
-  have h_position : decreasingPosition (l w) i = v i := by
-    rw [decreasingPosition, ← Fin.card_Iio (v i)]
-    exact card_bijective v hv_bij (by simp [hv, hcParameter_strictAnti.lt_iff_gt])
+  have h_position := decreasingPosition_eq_of_bijective (l := l w) hv_bij
+    (fun j k ↦ by simp [hv, hcParameter_strictAnti.lt_iff_gt]) i
   rw [h_position, hv]
 
 /-- For a parameter `l` of `(κ, e)`, every position q < |n| is taken: some index i is at position q

@@ -1,6 +1,8 @@
 module
 
 import Mathlib.Data.Rat.Cast.OfScientific
+import TauCeti.LinearAlgebra.Dimension.Submodule
+import TauCeti.LinearAlgebra.Spreading
 import TauCeti.NumberTheory.Padics.Complex.Basic
 public import New.Reduction.IntegralTargetForms
 public import New.Spanning.SecondMoment.SpanningTheorem
@@ -74,6 +76,15 @@ lemma prime_of_mem_smallNonsplitPrimes_union {l : ℕ} (hl : l ∈ D.smallNonspl
 lemma invGainFactor_pos : 0 < D.invGainFactor :=
   prod_pos fun _ hl ↦ zpow_pos (mod_cast (D.prime_of_mem_smallNonsplitPrimes_union hl).pos) _
 
+/-- The level prime is at least the cutoff, so adjoining it contributes exactly one extra term. -/
+private lemma sum_smallNonsplitPrimes_union_level {A : Type*} [AddCommMonoid A] (f : ℕ → A) :
+    ∑ l ∈ D.smallNonsplitPrimes ∪ {D.N}, f l = ∑ l ∈ D.smallNonsplitPrimes, f l + f D.N := by
+  have hN : D.N ∉ D.smallNonsplitPrimes := by
+    intro h
+    exact (not_lt_of_ge (show D.x₁ ≤ D.N from D.le_of_hasLogBound))
+      (mem_smallNonsplitPrimes_iff_isSmallNonsplit.1 h).1
+  rw [sum_union (disjoint_singleton_right.mpr hN), sum_singleton]
+
 /-- The sum of `log l` over the non-split primes `l` below `x₁` and `l = N` is at most the
 weight `b = D.b`, which is `exp D.logB`. It bounds the loss from rounding the exponents `g_l` down
 to integers. -/
@@ -84,9 +95,7 @@ lemma sum_log_smallNonsplitPrimes_union_le : ∑ l ∈ D.smallNonsplitPrimes ∪
     exact (log_le_self l.cast_nonneg).trans (Nat.lt_ceil.1 h_lt).le
   have h_card : #D.smallNonsplitPrimes ≤ ⌈D.x₁⌉₊ := (card_filter_le _ _).trans_eq (card_range _)
   calc ∑ l ∈ D.smallNonsplitPrimes ∪ {D.N}, log l
-      ≤ ∑ l ∈ D.smallNonsplitPrimes, log l + log D.N := by
-        rw [← sum_singleton (fun l : ℕ ↦ log l) D.N, ← sum_union_inter]
-        exact le_add_of_nonneg_right (sum_nonneg fun l _ ↦ log_natCast_nonneg l)
+      = ∑ l ∈ D.smallNonsplitPrimes, log l + log D.N := D.sum_smallNonsplitPrimes_union_level _
     _ ≤ ⌈D.x₁⌉₊ * D.x₁ + log D.N := by grw [sum_le_card_nsmul _ _ _ h_term, nsmul_eq_mul, h_card]
     _ ≤ D.b := D.le_of_hasLogBound
 
@@ -97,11 +106,7 @@ lemma log_invGainFactor_le :
   have h_ne : ∀ l ∈ D.smallNonsplitPrimes ∪ {D.N}, (l : ℝ) ^ (-D.gainExponent l) ≠ 0 := fun l hl ↦
     zpow_ne_zero _ (mod_cast (D.prime_of_mem_smallNonsplitPrimes_union hl).ne_zero)
   -- The level `N` is at least `x₁`, so it has no gain.
-  have h_gain : ∑ l ∈ D.smallNonsplitPrimes, D.gain l * log l =
-      ∑ l ∈ D.smallNonsplitPrimes ∪ {D.N}, D.gain l * log l := by
-    refine sum_subset subset_union_left fun l hl hl_notMem ↦ ?_
-    rw [mem_singleton.1 ((mem_union.1 hl).resolve_left hl_notMem),
-      D.gain_eq_zero (.inr D.le_of_hasLogBound), zero_mul]
+  have h_gain : D.gain D.N = 0 := D.gain_eq_zero (.inr D.le_of_hasLogBound)
   calc log D.invGainFactor = ∑ l ∈ D.smallNonsplitPrimes ∪ {D.N}, -D.gainExponent l * log l := by
         push_cast [invGainFactor, log_prod h_ne, log_zpow]
         rfl
@@ -112,7 +117,9 @@ lemma log_invGainFactor_le :
     _ = -∑ l ∈ D.smallNonsplitPrimes, D.gain l * log l +
           ∑ l ∈ D.smallNonsplitPrimes ∪ {D.N}, D.allowedLoss l * log l +
           ∑ l ∈ D.smallNonsplitPrimes ∪ {D.N}, log l := by
-        simp only [h_gain, add_mul, neg_mul, one_mul, sum_add_distrib, sum_neg_distrib]
+        simp only [add_mul, neg_mul, one_mul, sum_add_distrib, sum_neg_distrib]
+        rw [D.sum_smallNonsplitPrimes_union_level (fun l ↦ D.gain l * log l), h_gain, zero_mul,
+          add_zero]
     _ ≤ -∑ l ∈ D.smallNonsplitPrimes, D.gain l * log l + D.errorUnit + D.b := by
         grw [sum_allowedLoss_mul_log_le, sum_log_smallNonsplitPrimes_union_le]
 
@@ -153,7 +160,7 @@ def normalizedPoincare (s : D.chosenGL) : D.ramifiedSourceForms →ₗ[ℂ] D.ta
   (D.invGainFactor : ℂ) • D.projectedPoincare s
 
 /-- The ramified source forms that are integral at every `ι`, where `ι` runs over the pairs of a
-prime `l` and an `l`-adic place of `ℂ` (`PrimePadicIso`). -/
+prime `l` and an `l`-adic place of `ℂ` (`TauCeti.PrimePadicIso`). -/
 def integralRamified : Set D.ramifiedSourceForms :=
   {φ : D.ramifiedSourceForms |
     ∀ ι : PrimePadicIso, letI := ι.place; (φ : D.SourceForm) ∈ D.integralSourceForms}
@@ -369,8 +376,8 @@ theorem exists_le_finrank_iSup_range_normalizedPoincare :
       #t * finrank ℂ D.SourceForm ≤ 5 / 2 * (1 + log (16 * (8 * D.b ^ 2)⁻¹)⁻¹) * D.targetDim ∧
       (1 - 16 * (8 * D.b ^ 2)⁻¹ : ℝ) * D.targetDim ≤
         finrank ℂ ↥(⨆ s ∈ t, (D.goodPoincare s).range) :=
-    D.isSpread_goodPoincare.exists_few_le_finrank_iSup_range D.targetDim_pos (HasLogBound.pos D)
-      D.lt_of_hasLogBound
+    D.isSpread_goodPoincare.exists_card_mul_finrank_le_and_le_finrank_biSup_range
+      finrank_pos (HasLogBound.pos D) D.lt_of_hasLogBound
   have h_few : #t * finrank ℂ D.SourceForm ≤ 5 * D.targetDim * log (1 + 2 * D.b ^ 2) := by
     grw [h_count, D.five_halves_mul_one_add_log_le, mul_right_comm]
   refine ⟨t, by grw [D.ramifiedSourceForms.finrank_le, h_few], ?_⟩
@@ -385,11 +392,10 @@ theorem exists_le_finrank_iSup_range_normalizedPoincare :
       _ ≤ (D.b ^ 8)⁻¹ * (5 * D.targetDim * log (1 + 2 * D.b ^ 2)) := by grw [mul_left_comm, h_few]
       _ = (D.b ^ 8)⁻¹ * (5 * log (1 + 2 * D.b ^ 2)) * D.targetDim := by ring
       _ ≤ 2 / D.b ^ 2 * D.targetDim := by grw [h_small]
+  have h_range := TauCeti.finrank_biSup_range_le D.goodPoincare t D.ramifiedSourceForms
+  rify [D.ramifiedSourceForms.finrank_le] at h_range
   rw [iSup_congr fun s ↦ iSup_congr fun _ ↦ D.range_normalizedPoincare s]
-  calc (1 - 4 / D.b ^ 2) * D.targetDim
-      = (1 - 16 * (8 * D.b ^ 2)⁻¹) * D.targetDim - 2 / D.b ^ 2 * D.targetDim := by ring
-    _ ≤ (finrank ℂ ↥(⨆ s ∈ t, D.ramifiedSourceForms.map (D.goodPoincare s)) : ℝ) := by
-        linarith [finrank_biSup_range_le D.goodPoincare t D.ramifiedSourceForms, h_span, h_loss]
+  linear_combination h_span + h_range + h_loss
 
 /-- **Theorem B**, the bound on the dimension spanned by few translates. The target has dimension
 `d_T = D.targetDim ≥ 1`, and there is a set `t` of elements of the finite group `D.chosenGL` with

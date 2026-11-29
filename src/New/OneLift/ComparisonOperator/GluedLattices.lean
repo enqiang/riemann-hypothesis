@@ -155,6 +155,8 @@ abbrev _root_.New.DescentPair.genIntAdele : Ô E :=
 
 variable {N m a O} {z : r ↪ m}
 
+/-- At any finite place `w` outside `range O.chosenPlace`, the component of `O.genIdele`
+equals `1`. -/
 lemma genIdele_apply_of_notMem {w : FinPlace E} (hw : w ∉ range O.chosenPlace) :
     O.genIdele.val w = 1 := by
   obtain ⟨-, h_one, -⟩ := generator_spec (O.levelModulus 1 false)
@@ -759,7 +761,6 @@ lemma exists_mul_glueMatrix_eq (V : DividedSplitting N m a O z) {B D : Matrix N 
     (hBD : B * D = O.genIntAdele • 1) :
     ∃ C : Matrix (N ⊕ m) (N ⊕ m) (Ô E),
       C * glueMatrix O z V.fixedEmb D = O.genIntAdele • 1 := by
-  classical
   -- `C` has the blocks `B`, `ι_e ι_zᵀ`, `0` and the diagonal matrix with `ϖ` off the range of `z`.
   refine ⟨fromBlocks B (inclMatrix (Ô E) V.fixedEmb * (inclMatrix (Ô E) z)ᵀ) 0
     (.diagonal fun i ↦ if i ∈ range z then 1 else O.genIntAdele), ?_⟩
@@ -793,7 +794,6 @@ the right, vanish modulo `ϖ` outside the range of `V.dividedEmb : a ↪ N`. -/
 lemma exists_isGlued (V : DividedSplitting N m a O z)
     (s : Matrix a N O.chosenModulusSq.ResidueRing) :
     ∃ L : DividedLattice O, V.IsGlued s L := by
-  classical
   -- Take a Hermite form `D` of `V.stackOverGenScalar s`. At the chosen places `ϖ γ⁻¹` will be
   -- `glueMatrix` for `D`, up to the order of the rows, and `γ` the matrix `C` below, up to the
   -- order of the columns.

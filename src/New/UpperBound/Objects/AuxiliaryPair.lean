@@ -13,7 +13,6 @@ import Lib.DiscreteSeries.Theta.FockJointHarmonics
 import Lib.DiscreteSeries.Theta.LocalCorrespondence
 import Lib.GLn.SchurModule.SchurNorm
 import Lib.PadicComparison.Descent.TestCategory
-import Lib.Shimura.Uniformisation.HolomorphicFamilies
 
 /-!
 # Descent pairs: descent data for theta lifts to definite unitary groups
@@ -101,15 +100,12 @@ abbrev LevelPlaces.ChosenGL (r : Type) [Fintype r] [DecidableEq r] : Type :=
 
 /-! ### Levels at the places of M and Q -/
 
--- Two spellings of one place are compared without unfolding its ring of integers.
-attribute [local irreducible] IsDedekindDomain.HeightOneSpectrum.adicCompletionIntegers
-
 /-- The homomorphism sending (g_w) in ∏_M GL_r(k_w) to the family equal to diag(g_w, 1) at the
 places of M and 1 at those of Q. -/
 def firstBlockHom :
     S.ChosenGL r →* ∀ i : S.ChosenIndex ⊕ S.TwistIndex, GL n (ResField (S.placeAt i)) :=
   MonoidHom.pi fun
-    | .inl i => (extendGL u).comp (Pi.evalMonoidHom _ i)
+    | .inl i => (u.extendGL _).comp (Pi.evalMonoidHom _ i)
     | .inr _ => 1
 
 /-- At a place of Q the component of `firstBlockHom S u g` is 1. -/
@@ -157,7 +153,7 @@ lemma firstBlockHom_conj_mem_descentResidueLevel (s : S.ChosenGL r)
   refine (mem_descentResidueLevel_iff S u).2 ⟨fun i ↦ ?_,
     fun i ↦ by simpa only [firstBlockHom_conj_apply_inr] using h_parabolic i⟩
   let t : GL r (ResField (S.placeAt (inl i))) := s i
-  change ((extendGL u t)⁻¹ * x (inl i) * extendGL u t).val * inclMatrix _ u = inclMatrix _ u
+  change ((u.extendGL _ t)⁻¹ * x (inl i) * u.extendGL _ t).val * inclMatrix _ u = inclMatrix _ u
   simp only [Units.val_mul, Matrix.mul_assoc, extendGL_mul_inclMatrix]
   rw [← Matrix.mul_assoc (x (inl i)).val, h_fix i, ← extendGL_mul_inclMatrix,
     ← Matrix.mul_assoc, Units.inv_mul, Matrix.one_mul]
@@ -229,7 +225,7 @@ abbrev columnCount : InfinitePlace E → ℕ → ℕ := mixedWeight n O.colsPlus
 
 /-- For an infinite place τ, the integer −∑_{1 ≤ i < n} k⁻(τ, i), the power of the determinant in
 the highest weight of the forms on V. -/
-abbrev detExp (τ : InfinitePlace E) : ℤ := -((∑ i ∈ Finset.Ico 1 (card n), O.colsMinus τ i :) : ℤ)
+abbrev detExp (τ : InfinitePlace E) : ℤ := mixedDetExp n O.colsMinus τ
 
 /-- The character of `New.descentResidueLevel` sending g to ∏_{w ∈ Q} ψ_w⁻¹(det g_{w,00}). Here
 g_{w,00} is the diagonal block of the component of g at w on the basis vectors indexed by `incl`
@@ -268,6 +264,19 @@ lemma residueLevelChar_firstBlockHom_conj (s : O.ChosenGL r)
 followed by `New.DescentPair.residueLevelChar`. -/
 abbrev levelChar : levelOf O.placeAt (descentResidueLevel O.toLevelPlaces O.incl) →* ℂ :=
   O.residueLevelChar.comp (levelOf.reduction O.placeAt (descentResidueLevel O.toLevelPlaces O.incl))
+
+omit [WeilData E] in
+/-- The weight action of a rational unitary element, multiplied by the level character at `k`,
+preserves the Gram pairing on weight vectors. -/
+lemma gramForm_levelChar_smul_weightRep (γ : U (stdSpace E n).J) (k : O.levelGroup)
+    (u v : WeylIndex n O.columnCount → ℂ) :
+    gramForm (O.levelChar k • (stdSpace E n).weightRep O.columnCount O.detExp γ u)
+      (O.levelChar k • (stdSpace E n).weightRep O.columnCount O.detExp γ v) = gramForm u v := by
+  have h_unit : conj (O.levelChar k) * O.levelChar k = 1 := by
+    rw [Complex.conj_mul', (LevelPlaces.isOfFinOrder_level_char k).norm_eq_one]
+    simp
+  rw [LinearMap.map_smulₛₗ₂, map_smul, smul_smul, h_unit, one_smul]
+  simp only [weightRep_apply, gramForm_conjWeylRep]
 
 /-- Algebraic forms on V = I_n of weight (`O.columnCount`, `O.detExp`) whose level fixes the basis
 vectors indexed by `incl` modulo the places of M and the span of the other basis vectors modulo the
@@ -584,7 +593,7 @@ lemma DescentPair.residueBlockDatum_inv_mul_mul
     {k : ∀ i : O.ChosenIndex ⊕ O.TwistIndex, GL n (ResField (O.placeAt i))}
     {k' : ∀ i : O.ChosenIndex ⊕ O.TwistIndex, GL n' (ResField (O.placeAt i))}
     {j : descentResidueLevel O.toLevelPlaces O.incl}
-    (h_chosen : ∀ i : O.ChosenIndex, k' (.inl i) = extendGL O.incl (k (.inl i)) * j.val (.inl i))
+    (h_chosen : ∀ i : O.ChosenIndex, k' (.inl i) = O.incl.extendGL _ (k (.inl i)) * j.val (.inl i))
     (h_twist : ∀ i : O.TwistIndex, k' (.inr i) = j.val (.inr i))
     (X : ∀ i : O.ChosenIndex ⊕ O.TwistIndex, Matrix n' n (ResField (O.placeAt i))) :
     O.residueBlockDatum (fun i : O.ChosenIndex ⊕ O.TwistIndex ↦ (k' i)⁻¹.val * X i * (k i).val) =
@@ -633,7 +642,7 @@ lemma DescentPair.omega_blockDatum_eq_smul (k : stdLevel E n) (k' : stdLevel E n
         O.residueLevelChar j) • O.blockDatum := by
   -- The reductions of `k'` at the places of `M` and of `Q`.
   have h_chosen (i : O.ChosenIndex) : reduceFamily O.placeAt k' (.inl i) =
-      extendGL O.incl (reduceFamily O.placeAt k (.inl i)) * j.val (.inl i) :=
+      O.incl.extendGL _ (reduceFamily O.placeAt k (.inl i)) * j.val (.inl i) :=
     congrFun h_reduction (.inl i)
   have h_twist (i : O.TwistIndex) : reduceFamily O.placeAt k' (.inr i) = j.val (.inr i) :=
     (congrFun h_reduction (.inr i)).trans (one_mul _)
@@ -905,7 +914,7 @@ lemma FitsParams.isJointHighest_productOfMinors {O : DescentPair E r n}
         a := by
         grind [decreasingPosition_paramV]
       rw [h_rev, sum_Ico_consecutive _ (by omega) (by omega)]
-    simp [subtype_card, Int.units_ne_iff_eq_neg, vacuumWeight, detExp, sum_Ico_reflect,
+    simp [subtype_card, Int.units_ne_iff_eq_neg, vacuumWeight, mixedDetExp, sum_Ico_reflect,
       diagramWeight_apply, ← Ico_succ_left_eq_Ioo, O.isHCParam_paramV.lowestKType_eq,
       sum_add_distrib, negCount, rankAt]
     omega

@@ -181,11 +181,6 @@ subspace and its orthogonal for the hermitian form `V.J`, which is the condition
 lemma CuspFrame.isIsotropicFrame {V : Space E n s} {x : G E s} {δ : ℝ}
     (A : (V.move x).CuspFrame δ) : IsIsotropicFrame V.J A.isotropicCols A.perpCols :=
   ⟨V.isHermitian_J, V.isUnit_J, A.isotropic, A.orthogonal, A.spans⟩
-
-/-- The height is positive, so multiplying it by `δ ^ card n` with `1 ≤ δ` does not decrease it. -/
-lemma height_le_pow_mul_height {δ : ℝ} (hδ : 1 ≤ δ) (x : G E s) :
-    V.height x ≤ δ ^ card n * V.height x :=
-  le_mul_of_one_le_left (V.height_pos x).le (one_le_pow₀ hδ)
 end
 
 /-- If `k` has decay of order `B`, that is, `‖k g‖ ‖g‖ ^ B ≤ C` for the product `‖g‖` of the
@@ -277,21 +272,34 @@ theorem exists_tsum_enorm_kernelTerm_le_height {B : ℕ} {k : GInf E s → ℂ}
   simpa only [pow_zero, mul_one] using
     h_bound Z g x 1 zero_le_one fun γ _ _ ↦ (le_prod_opNorm _).1.trans_eq (one_mul _).symm
 
-/-- If `k` has decay of order at least `13 (card n)³`, then the terms of the rational points in
+/-- If `k` has decay of order greater than `8 (card n)²`, then the terms of the rational points in
 `Z` in the kernel of `k ⊗ φ` are summable. -/
-theorem summable_kernelTerm {B : ℕ} {k : GInf E s → ℂ} (hB : 13 * card n ^ 3 ≤ B)
+theorem summable_kernelTerm {B : ℕ} {k : GInf E s → ℂ} (hB : 8 * card n ^ 2 < B)
     (φ : TestFunction (Gf E n))
     (hk : ∃ C : ℝ, ∀ g : GInf E s,
       ‖k g‖ * (∏ w : InfinitePlace E, ‖((g w : GL n ℂ) : Matrix n n ℂ)‖) ^ B ≤ C)
     (Z : Set (U V.J)) (g x : G E s) :
     Summable fun γ : U V.J ↦ V.kernelTerm k φ (Z.indicator 1) g γ x := by
-  obtain ⟨C, -, h_bound⟩ := V.exists_tsum_enorm_kernelTerm_le_height
-    (eight_mul_sq_lt_of_thirteen_mul_cube_le card_pos hB) φ hk
+  obtain ⟨C, -, h_bound⟩ := V.exists_tsum_enorm_kernelTerm_le_height hB φ hk
   exact Summable.of_eNorm ((h_bound Z g x).trans_lt ENNReal.ofReal_lt_top).ne
 
-/-- If `k` has decay of order at least `13 (card n)³`, then the values of `k ⊗ φ` at `x⁻¹ γ x`,
+/-- For a fixed real kernel of sufficient decay, the partial kernel at `g, x` is linear in the
+finite test function. -/
+def partialKernelLinear {B : ℕ} {k : GInf E s → ℂ} (hB : 8 * card n ^ 2 < B)
+    (hk : ∃ C : ℝ, ∀ g : GInf E s,
+      ‖k g‖ * (∏ w : InfinitePlace E, ‖((g w : GL n ℂ) : Matrix n n ℂ)‖) ^ B ≤ C)
+    (Z : Set (U V.J)) (g x : G E s) : TestFunction (Gf E n) →ₗ[ℂ] ℂ where
+  toFun φ := V.partialKernel k φ Z g x
+  map_add' φ ψ := by
+    simp only [partialKernel]
+    rw [← (V.summable_kernelTerm hB φ hk Z g x).tsum_add (V.summable_kernelTerm hB ψ hk Z g x)]
+    exact tsum_congr fun γ ↦ by simp [kernelTerm, mul_add]
+  map_smul' c φ := by
+    simp [partialKernel, kernelTerm, ← tsum_mul_left, mul_left_comm _ c]
+
+/-- If `k` has decay of order greater than `8 (card n)²`, then the values of `k ⊗ φ` at `x⁻¹ γ x`,
 for the rational points `γ` with characteristic polynomial in `S`, are summable. -/
-theorem summable_polyTerm {B : ℕ} {k : GInf E s → ℂ} (hB : 13 * card n ^ 3 ≤ B)
+theorem summable_polyTerm {B : ℕ} {k : GInf E s → ℂ} (hB : 8 * card n ^ 2 < B)
     (φ : TestFunction (Gf E n))
     (hk : ∃ C : ℝ, ∀ g : GInf E s,
       ‖k g‖ * (∏ w : InfinitePlace E, ‖((g w : GL n ℂ) : Matrix n n ℂ)‖) ^ B ≤ C)
@@ -363,22 +371,19 @@ theorem exists_tsum_enorm_irreducibleTerm_le {B : ℕ} {k : GInf E s → ℂ}
   -- Either the height of `x` is bounded, or `x` is high in a cusp with an isotropic subspace,
   -- which no rational point with irreducible polynomial keeps.
   set d : ℕ := 4 * Core.numInfPlaces E * card n ^ 2
-  obtain ⟨κ, -, h_cusp⟩ := exists_cuspFrame_of_height (s := s) (⊤ : OpenSubgroup (Gf E n))
+  obtain ⟨κ, -, h_cusp⟩ := exists_height_le_or_cuspFrame (s := s) (⊤ : OpenSubgroup (Gf E n))
   obtain ⟨C₀, hC₀, h_low⟩ := V.exists_tsum_enorm_kernelTerm_le_height
     (eight_mul_sq_lt_of_thirteen_mul_cube_le card_pos hB) φ hk
   obtain ⟨C₁, -, h_moves⟩ := V.exists_tsum_enorm_kernelTerm_le_of_notMem hB φ hk
   refine ⟨max (C₀ * κ ^ d) (C₁ * κ ^ d), fun x ↦ ?_⟩
   have h_height : 0 < V.height x := V.height_pos x
-  -- The equation `δ ^ card n * V.height x = κ` eliminates `κ`.
-  obtain ⟨δ, -, rfl, h_frame⟩ := h_cusp V x
   simp only [irreducibleTerm, polyTerm_eq_kernelTerm_indicator]
-  obtain h_one | h_one := le_total 1 δ
+  rcases h_cusp V x with h_height_le | ⟨δ, -, h_scale, A, -⟩
   · -- The height is bounded, so the bound by a power of the height suffices.
     refine (h_low _ x x).trans (ENNReal.ofReal_le_ofReal (le_max_of_le_left ?_))
     gcongr
-    exact V.height_le_pow_mul_height h_one x
   -- High in a cusp, a point with irreducible polynomial moves the isotropic subspace.
-  obtain ⟨A, -⟩ := h_frame h_one
+  rw [← h_scale]
   exact (h_moves x δ A _ fun γ hγ h_keeps ↦
     A.isIsotropicFrame.not_irreducible_charpoly A.ne_zero h_keeps hγ).trans
       (ENNReal.ofReal_le_ofReal (le_max_right _ _))
@@ -452,30 +457,27 @@ theorem exists_norm_tsum_polyTerm_le {B : ℕ} {k : GInf E s → ℂ} (hB : 13 *
   -- that move the isotropic subspace and those that keep it.
   classical
   obtain ⟨J, hJ, h_level, -⟩ := TestFunction.exists_isLevel_invariant φ
-  obtain ⟨κ, -, h_cusp⟩ := exists_cuspFrame_of_height (s := s) ⟨J, hJ.isOpen⟩
+  obtain ⟨κ, -, h_cusp⟩ := exists_height_le_or_cuspFrame (s := s) ⟨J, hJ.isOpen⟩
   set d := 4 * Core.numInfPlaces E * card n ^ 2
-  obtain ⟨C₀, hC₀, h₀⟩ := V.exists_tsum_enorm_kernelTerm_le_height
-    (eight_mul_sq_lt_of_thirteen_mul_cube_le card_pos hB) φ he.decay
+  have hB_sum := eight_mul_sq_lt_of_thirteen_mul_cube_le card_pos hB
+  obtain ⟨C₀, hC₀, h₀⟩ := V.exists_tsum_enorm_kernelTerm_le_height hB_sum φ he.decay
   obtain ⟨C₁, hC₁, h_moves⟩ := V.exists_tsum_enorm_kernelTerm_le_of_notMem hB φ he.decay
   obtain ⟨C₂, h_keeps⟩ := V.exists_norm_partialKernel_spanStabilizer_le hB φ he h_level
   refine ⟨max (C₀ * κ ^ d) (C₂ * κ ^ d + C₁ * κ ^ d), fun x S ↦ ?_⟩
   have := V.height_pos x
-  -- The equation `δ ^ card n * V.height x = κ` eliminates `κ`.
-  obtain ⟨δ, hδ, rfl, h_frame⟩ := h_cusp V x
   let inS : Set (U V.J) := {γ | ((γ : GL n E) : Matrix n n E).charpoly ∈ S}
   rw [tsum_congr fun γ ↦ V.polyTerm_eq_kernelTerm_indicator k φ S γ x]
-  obtain h_one | h_one := le_total 1 δ
+  rcases h_cusp V x with h_height_le | ⟨δ, ⟨hδ, -⟩, h_scale, A, h_cover⟩
   · -- The height is bounded, so the bound by a power of the height suffices.
     refine le_max_of_le_left <| (norm_tsum_le_of_tsum_enorm_le (by positivity) (h₀ _ x x)).trans ?_
     gcongr
-    exact V.height_le_pow_mul_height h_one x
   -- High in a cusp, split the sum according to whether `γ` keeps the isotropic subspace.
-  obtain ⟨A, h_cover⟩ := h_frame h_one
+  rw [← h_scale]
   let stab := spanStabilizer V.J A.isotropicCols
   rw [show (∑' γ, V.kernelTerm k φ (inS.indicator 1) x γ x) =
       V.partialKernel k φ (stab ∩ inS) x x + V.partialKernel k φ (inS \ stab) x x by
-    simp only [partialKernel, ← (V.summable_kernelTerm hB φ he.decay _ x x).tsum_add
-      (V.summable_kernelTerm hB φ he.decay _ x x)]
+    simp only [partialKernel, ← (V.summable_kernelTerm hB_sum φ he.decay _ x x).tsum_add
+      (V.summable_kernelTerm hB_sum φ he.decay _ x x)]
     exact tsum_congr fun γ ↦ by by_cases hγ : γ ∈ stab <;> simp [kernelTerm, Set.indicator, hγ]]
   exact le_max_of_le_right <| norm_add_le_of_le (h_keeps x δ A h_cover S)
     (norm_tsum_le_of_tsum_enorm_le (by positivity) (h_moves x δ A _ fun _ hγ ↦ hγ.2))

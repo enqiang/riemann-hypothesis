@@ -209,20 +209,15 @@ def detCochain : freeAb.obj (witnessed R d) ⟶ hodgeCoeff :=
 
 /-- If every row of t has dot product 1 with f, then the signed sum over j of the minors of t
 without row j and column i is f i · det t. -/
-lemma sum_minor_eq_mul_det (t : Matrix (Fin (d + 1)) (Fin (d + 1)) c.baseAlg)
-    (f : Fin (d + 1) → c.baseAlg) (i : Fin (d + 1)) (h : ∀ j : Fin (d + 1), t j ⬝ᵥ f = 1) :
+lemma sum_minor_eq_mul_det {A : Type*} [CommRing A] (t : Matrix (Fin (d + 1)) (Fin (d + 1)) A)
+    (f : Fin (d + 1) → A) (i : Fin (d + 1)) (h : ∀ j : Fin (d + 1), t j ⬝ᵥ f = 1) :
     ∑ j : Fin d.succ, (-1) ^ (j.val + i.val) • (t.submatrix j.succAbove i.succAbove).det =
       f i * t.det := by
-  -- Replacing column `i` of `t` by `t *ᵥ f`, the column of ones, multiplies the determinant by
-  -- `f i`; the left side is the Laplace expansion of the new determinant along column `i`.
-  have h_col : (fun j ↦ ∑ l, f l • t j l) = fun _ ↦ (1 : c.baseAlg) := by
-    ext j
-    simpa [dotProduct, mul_comm] using h j
-  have h_scale : (t.updateCol i fun _ ↦ 1).det = f i * t.det := by
-    rw [← h_col, t.det_updateCol_sum i f, smul_eq_mul]
-  rw [← h_scale, Matrix.det_succ_column _ i]
-  refine sum_congr rfl fun j _ ↦ ?_
-  simp [submatrix_updateCol_succAbove]
+  -- Apply the adjugate to the column of ones and take its `i`th coordinate.
+  have h_adj := congrArg (t.adjugate *ᵥ ·) (show t *ᵥ f = 1 from funext h)
+  rw [mulVec_mulVec, adjugate_mul, smul_mulVec, one_mulVec] at h_adj
+  simpa [mulVec, dotProduct, adjugate_fin_succ_eq_det_submatrix, mul_comm, add_comm] using
+    (congrFun h_adj i).symm
 
 /-- The map (v, l_1, …, l_d) ↦ det(l_1, …, l_d)·ω(v), on points with d witnesses for
 `New.Variety.jouanolouRel` f, kills boundaries. This is the induced map on the cokernel. -/
@@ -356,8 +351,14 @@ lemma smul_grothendieckSymbol_eq_fractionClass (hf : U ≤ unimodularLocus f)
   -- Read `a • H.map _ _ d` as a pull-back along the comparison given by the action of `a`.
   -- `pull_cocycleClass` reduces the claim to the witnesses, the cocycles and the points.
   unfold grothendieckSymbol
-  -- (`erw`: the scalar action matches `smul_eq_push` only after unfolding instances)
-  erw [smul_eq_push, ← pull_id_eq_push, ← map_pull_eq_pull_map rfl, H.map_id]
+  let actHom : hodgeCoeff (k := k) ⟶ hodgeCoeff := (CoeffAction.act a).asHom
+  let actC : Comparison (hodgeCoeff (k := k)) hodgeCoeff := { functor := 𝟭 _, coeffHom := actHom }
+  rw [smul_eq_push, ← pull_id_eq_push]
+  refine (map_pull_eq_pull_map (c := actC) (a' := 𝟙 _)
+    (a := relFreeAb.map (U := unimodular.whisker sqZeroExt) (pointMap ⟨g⟩) hg)
+    (α := relFreeAb.map (U := unimodular.whisker sqZeroExt) (pointMap ⟨g⟩) hg)
+    (b := 𝟙 _) rfl d symbolClass).symm.trans ?_
+  rw [H.map_id]
   refine pull_cocycleClass exists_jouanolouRel_of_unimodular
     (exists_jouanolouRel_of_le_unimodularLocus hf) _ (pointMap ⟨g⟩) w hw
     (fun C t ↦ ?_) fun _ _ ↦ rfl
@@ -696,7 +697,11 @@ lemma snocRel.exists_detTensor_boundary_eq
         ((a * A.det) • volumeForm.app c (.of v)) ⊗ₜ[ℤ] FreeAddCommGroup.of x := by
     have h_sum := congrArg (fun r ↦ (r • volumeForm.app c (.of v)) ⊗ₜ[ℤ] FreeAddCommGroup.of x)
       h_laplace
-    conv in (boundary ..).app _ _ => erw [sum_app_apply]
+    have h_bd : (boundary (snocRel k d) d).app c (.of ⟨((v, x), l), hl⟩) =
+        ∑ j : Fin (d + 1), ((-1) ^ (j : ℕ) •
+          freeAb.map (reindexWitness (snocRel k d) j.succAbove)).app c (.of ⟨((v, x), l), hl⟩) :=
+      sum_app_apply
+    rw [h_bd]
     -- (`using!` sees through the match in `detTensor` on the reindexed points.)
     simpa [detTensor, A, sum_smul, sum_tmul, pow_add, mul_zsmul, -zsmul_eq_mul] using! h_sum
   rw [h_boundary]
@@ -872,9 +877,9 @@ lemma EtaleChart.symbolClass_eq_of_cutsOutLocus {f g : Fin d → a.coordRing}
   -- induced by the tuples `μ ∘ f` and `μ ∘ g`.
   obtain ⟨h_le, h_bij⟩ := h_eqv hf.preimage_fieldLocus_not
   apply (h_bij d).injective
-  erw [← H.map_comp, ← H.map_comp]
-  refine (symbolClass_transformation (f := μ ∘ f) (g := μ ∘ g) (fun _ _ ↦ rfl) (fun _ _ ↦ rfl)
-    (by simp [comp_def, μ_fst _]) M M 1 hf_eq h_leibniz (by simp)).trans (one_smul ..)
+  refine (H.map_comp ..).symm.trans ((symbolClass_transformation (f := μ ∘ f) (g := μ ∘ g)
+    (fun _ _ ↦ rfl) (fun _ _ ↦ rfl) (by simp [comp_def, μ_fst _]) M M 1 hf_eq h_leibniz
+    (by simp)).trans ((one_smul ..).trans (H.map_comp ..)))
 
 /-- Excision. Let `u : X' ⟶ X` be injective on points with open image, and let every point in a
 field outside the image lie in an open subfunctor contained in `U`. Then pull-back along `u`

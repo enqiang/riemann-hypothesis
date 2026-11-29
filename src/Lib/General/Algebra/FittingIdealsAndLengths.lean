@@ -3,6 +3,7 @@ module
 public import Mathlib.LinearAlgebra.Matrix.Module
 public import Mathlib.NumberTheory.Padics.PadicIntegers
 import TauCeti.LinearAlgebra.Determinant.Basic
+import TauCeti.RingTheory.Length
 public import Aesop.BuiltinRules
 import Mathlib.Algebra.Module.StablyFree.Basic
 import Mathlib.Order.CompletePartialOrder
@@ -77,6 +78,16 @@ variable {O O' Γ n A : Type*} [CommRing O] [CommRing O'] [Fintype n] [Decidable
 /-- O is a discrete valuation ring (in particular a domain). -/
 class DVR (O : Type*) [CommRing O] extends IsDomain O, IsDiscreteValuationRing O
 
+/-- In a discrete valuation ring, a nonzero `a` divides the `v(a)`-th power of every nonunit.
+Each factor contributes at least one to the valuation. -/
+lemma dvd_pow_addVal_of_not_isUnit [IsDomain O] [IsDiscreteValuationRing O] {a b : O}
+    (ha : a ≠ 0) (hb : ¬ IsUnit b) : a ∣ b ^ (addVal O a).toNat := by
+  have h_b : (1 : ℕ∞) ≤ addVal O b :=
+    Order.one_le_iff_ne_zero.mpr (mt addVal_eq_zero_iff.mp hb)
+  rw [← addVal_le_iff_dvd, addVal_pow]
+  simpa [nsmul_eq_mul, ENat.natCast_toNat (mt addVal_eq_top_iff.mp ha)] using
+    nsmul_le_nsmul_right h_b (addVal O a).toNat
+
 /-- The quotient ring O/aO. -/
 abbrev QuotSpan (a : O) : Type _ := O ⧸ Ideal.span {a}
 
@@ -113,13 +124,16 @@ def relationsOn : Set (Γ →₀ Matrix n n O) := {f : Γ →₀ Matrix n n O | 
 /-- The length of S/(S ∩ T) as an A-module, for submodules S, T of M. -/
 def relLength : ℕ∞ := length A (S ⧸ T.submoduleOf S)
 
+/-- The length of `S` modulo `ker f` is the length of its image `S.map f`. -/
 lemma relLength_ker : relLength S f.ker = length A (S.map f) := by
   rw [← f.range_domRestrict S]
   exact (f.domRestrict S).quotKerEquivRange.length_eq
 
+/-- The relative length of a submodule quotient equals the length of its quotient image. -/
 lemma relLength_eq_length_map_mkQ : relLength S T = length A (S.map T.mkQ) := by
   simp [← relLength_ker]
 
+/-- The length of `S` modulo `T'.comap f` equals the length of `S.map f` modulo `T'`. -/
 lemma relLength_comap : relLength S (Submodule.comap f T') = relLength (S.map f) T' := by
   rw [← T'.ker_mkQ, ← f.ker_comp, relLength_ker, map_comp, relLength_ker]
 
@@ -141,12 +155,24 @@ lemma relLength_add_length_inf : relLength S T + length A ↥(S ⊓ T) = length 
   rw [relLength, ← (T.submoduleOfEquivInf S).length_eq, add_comm]
   exact (length_eq_add_of_exact (T.submoduleOf S).subtype (T.submoduleOf S).mkQ
     (Submodule.subtype_injective _) (mkQ_surjective _) (LinearMap.exact_subtype_mkQ _)).symm
+
+/-- If `L` has length at most `m` modulo `L'` and `L'` has length at most `n` modulo `L''`, then
+`L` has length at most `m + n` modulo `L''`. -/
+lemma Lift.relLength_trans {L L' L'' : Submodule A M} {m n : ℕ}
+    (h_left : relLength L L' ≤ m) (h_right : relLength L' L'' ≤ n) :
+    relLength L L'' ≤ ↑(m + n) := by
+  calc relLength L L'' ≤ relLength L' L'' + relLength L L' := by
+        rw [relLength_eq_length_map_mkQ L L'', relLength_eq_length_map_mkQ L' L'']
+        exact TauCeti.length_map_mkQ_le_add_length_quotient L L' L''
+    _ ≤ ↑(m + n) := by simpa [Nat.cast_add, add_comm] using add_le_add h_right h_left
+
 /-- The length of `S` is the sum of the lengths of its image under `f` and the kernel of `f` on
 `S`. -/
 lemma length_map_add_length_inf_ker :
     length A (S.map f) + length A ↥(S ⊓ f.ker) = length A S := by
   rw [← relLength_ker S f, relLength_add_length_inf]
 
+/-- The relative length of the bottom submodule `⊥` equals the absolute module length. -/
 @[simp]
 lemma relLength_bot : relLength S ⊥ = length A S := by rw [← ker_id, relLength_ker, S.map_id]
 
@@ -158,6 +184,11 @@ lemma smul_quot_eq_zero_of_dvd (h_dvd : a ∣ p) (b : QuotSpan a) : p • b = 0 
 lemma Selmer.nsmul_quot_eq_zero {ℓ M : ℕ} (h_dvd : a ∣ (ℓ : O) ^ M) :
     ∀ x : QuotSpan a, ℓ ^ M • x = 0 :=
   mod_cast smul_quot_eq_zero_of_dvd h_dvd
+
+/-- A natural-number power annihilating the quotient also annihilates every vector in it. -/
+lemma Selmer.nsmul_pi_quot_eq_zero {ℓ M : ℕ} {ι : Type*} (h_dvd : a ∣ (ℓ : O) ^ M)
+    (x : ι → QuotSpan a) : ℓ ^ M • x = 0 :=
+  funext fun i ↦ nsmul_quot_eq_zero h_dvd (x i)
 
 lemma relEval_apply (f : Γ →₀ Matrix n n O) (c : Γ → n → B) :
     relEval B f c = f.sum fun (γ : Γ) (x : Matrix n n O) ↦ x • c γ :=
@@ -171,6 +202,12 @@ lemma comp_mem_obeying_iff :
     (fun (g : Γ) (i : n) ↦ φ (c g i)) ∈ obeying R B' ↔
       ∀ f ∈ R, ∀ i : n, φ (relEval B f c i) = 0 := by
   simp [obeying, linearCombination, sum, funext_iff]
+
+/-- Injective coefficient maps preserve and reflect the linear relations satisfied by a function. -/
+lemma comp_mem_obeying_iff_of_injective (hφ : Function.Injective φ) :
+    (fun (g : Γ) (i : n) ↦ φ (c g i)) ∈ obeying R B' ↔ c ∈ obeying R B := by
+  simp only [comp_mem_obeying_iff, mem_obeying (c := c), map_eq_zero_iff φ hφ, funext_iff,
+    Pi.zero_apply]
 
 /-- The reduction modulo `a` of a function `z ∈ Z` is killed by all linear relations of `Z`. -/
 lemma mkQ_mem_obeying_relationsOn (z : Γ → n → O) (hz : z ∈ Z) :
@@ -209,6 +246,12 @@ lemma relLength_le_of_mapsTo (h_maps : ∀ x ∈ S, f x ∈ S') (h_back : ∀ x 
 lemma relLength_mono {S' T' : Submodule A M} (hS : S ≤ S') (hT : T' ≤ T) :
     relLength S T ≤ relLength S' T' :=
   relLength_le_of_mapsTo .id (fun _ hx ↦ hS hx) fun _ _ hx ↦ hT hx
+
+/-- To compare lengths modulo two submodules, it suffices to compare their intersections
+with the source. -/
+lemma relLength_anti_right_of_inf_le {U : Submodule A M} (h : S ⊓ U ≤ T) :
+    relLength S T ≤ relLength S U :=
+  relLength_le_of_mapsTo LinearMap.id (fun _ hx ↦ hx) fun _ hx hu ↦ h ⟨hx, hu⟩
 
 @[simp]
 lemma relLength_eq_zero : relLength S T = 0 ↔ S ≤ T := by simp [relLength, length_quotient]
@@ -396,19 +439,6 @@ namespace New.Lift
 variable {p : ℕ}
   {V : Type*} [Fact p.Prime] [AddCommGroup V] [Module ℤ_[p] V]
   {L L' L'' : Submodule ℤ_[p] V} {m n : ℕ}
-
-/-- If `L` has length at most `m` modulo `L'` and `L'` has length at most `n` modulo `L''`, then
-`L` has length at most `m + n` modulo `L''`. -/
-lemma relLength_trans (h_left : relLength L L' ≤ m) (h_right : relLength L' L'' ≤ n) :
-    relLength L L'' ≤ ↑(m + n) :=
-  -- Work modulo `L''` and filter the image of `L` by the image of `L'`.
-  let π : V →ₗ[ℤ_[p]] V ⧸ L'' := L''.mkQ
-  calc relLength L L'' = relLength (L.map π) (L'.map π) + length ℤ_[p] ↥(L.map π ⊓ L'.map π) := by
-        rw [relLength_eq_length_map_mkQ, relLength_add_length_inf]
-    _ ≤ relLength L ((L'.map π).comap π) + relLength L' L'' := by
-        grw [length_mono inf_le_right, relLength_comap, relLength_eq_length_map_mkQ L']
-    _ ≤ relLength L L' + relLength L' L'' := by grw [relLength_mono le_rfl (le_comap_map π L')]
-    _ ≤ ↑(m + n) := by grw [h_left, h_right, Nat.cast_add]
 
 /-- Let `T` be a submodule with `p T ≤ L'`. If any `m + 1` elements `x j` of `T` have a combination
 `∑ a j • x j` in `L'` with some coefficient `a j = 1`, then `T / (T ⊓ L')` has length at

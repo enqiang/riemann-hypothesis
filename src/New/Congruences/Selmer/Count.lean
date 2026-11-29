@@ -213,7 +213,7 @@ def tiedSetting (hp : IsTiedPrimes ℓ S₀ V W N P₀ J x)
     (hV : ∀ g : Gal(Ω/E), V i g ↔ reduceModPow ℓ M T.ρ g = 1) (hN : M < N) (ha : a ∣ ℓ ^ M)
     (A : ∀ v : FinPlace E, {A : ClosurePlace // IsPlaceOver A v}) :
     RelationSetting (T.reductionModule ha) (ℓ ^ N) where
-  nsmul_eq_zero b := funext fun j ↦ nsmul_quot_eq_zero (ha.trans (pow_dvd_pow _ hN.le)) (b j)
+  nsmul_eq_zero := nsmul_pi_quot_eq_zero (ha.trans (pow_dvd_pow _ hN.le))
   subgroup := T.reductionKer M N
   apply_eq_of_mem _ hg := T.smul_eq_self_of_mem_reductionKer ha hg
   cyclotomicCharMod_eq_one _ hg := (T.mem_reductionKer.1 hg).2
@@ -409,7 +409,7 @@ lemma exists_length_cocycles_le (hp : IsTiedPrimes ℓ S₀ V W N P₀ J x)
   calc length O (D.cocycles ∅) + d • length O (n → QuotSpan a)
       = length O (D.cocycles ∅ × (Fin d → n → QuotSpan a)) := by simp [length_prod]
     _ ≤ length O ((D.relations R × (n → QuotSpan a)) × ∀ v : D.localPrimes, D.localCocycles v) :=
-        length_le_of_card_le ℓ h_prod
+        length_le_of_card_le h_prod
     _ = length O (D.relations R) + length O (n → QuotSpan a) +
           ∑ v ∈ D.localPrimes, length O (D.localCocycles v) := by
         rw [length_prod, length_prod, length_pi_of_fintype O (ι := D.localPrimes),
@@ -435,6 +435,12 @@ lemma sum_length_localCocycles_placesDividing_le (a : O) :
     _ = (Fintype.card (placesDividing E ℓ) + Core.numInfPlaces E) • length O (n → QuotSpan a) := by
         rw [length_pi_of_fintype, sum_const, card_univ, smul_smul, nsmul_eq_mul]
 
+/-- Imposing more relations shrinks the local cocycle module. -/
+private lemma localCocycles_le_of_relations_subset {A : ClosurePlace}
+    {K L : Set (Gal(Ω/E) →₀ Matrix n n O)} (hKL : K ⊆ L) :
+    localCocycles T.ρ L A (QuotSpan a) ≤ localCocycles T.ρ K A (QuotSpan a) :=
+  Submodule.map_mono fun _ hc ↦ mem_selmerModule_of_subset hc hKL .rfl
+
 /-- For `a ≠ 0`, the modules of local cocycles with values in `T / a` that obey the local
 conditions, at the fixed places above the primes of `S = T.places`, have total length at most
 `(#S + f) len (T / a) + lt_S(T)`. Here `f` is the number of infinite places and
@@ -455,8 +461,8 @@ lemma sum_length_localCocycles_placeOver_le (ha : a ≠ 0) :
     exact T.sum_length_localCocycles_placesDividing_le a
   · -- At a place prime to `ℓ` all classes are allowed, and the local term bounds their excess.
     rw [← sum_const, placesTerm, placeTerms, ← sum_add_distrib]
-    refine sum_le_sum fun v _ ↦ (length_mono (Submodule.map_mono fun _ hc ↦
-      mem_selmerModule_of_subset hc (Set.empty_subset _) .rfl)).trans
+    refine sum_le_sum fun v _ ↦
+      (length_mono (T.localCocycles_le_of_relations_subset (Set.empty_subset _))).trans
         (tsub_le_iff_left.1 (le_iSup₂_of_le a ha le_rfl))
 
 open scoped Classical in
@@ -492,8 +498,7 @@ lemma exists_sum_length_localCocycles_tied_le (hp : IsTiedPrimes ℓ S₀ V W N 
       lenLocal (A v) ≤
         length O (localCocycles T.ρ T.localRelations (placeOver v) (QuotSpan a)) := by
     rw [hA v hv]
-    exact length_mono (Submodule.map_mono fun _ hc ↦
-      mem_selmerModule_of_subset hc Set.subset_union_left .rfl)
+    exact length_mono (T.localCocycles_le_of_relations_subset Set.subset_union_left)
   have h_S : ∑ v ∈ T.places, lenLocal (A v) ≤
       (#T.places + Core.numInfPlaces E) • lenQuot + T.placesTerm :=
     (sum_le_sum h_shrink).trans

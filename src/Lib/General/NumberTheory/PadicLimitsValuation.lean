@@ -9,11 +9,12 @@ import Mathlib.Topology.Connected.Separation
 import Mathlib.Topology.MetricSpace.Ultra.TotallySeparated
 import TauCeti.NumberTheory.NumberField.Countable
 import TauCeti.RingTheory.Huber.Normed
-public import Lib.GaloisRep.Main.SelmerModules
+public import Lib.ClassField.Places.ValuationSubrings
 public import Lib.General.NumberTheory.CoefficientRings
+public import Lib.PadicHodge.PeriodRings.AxTheorem
 public import Lib.Cohomology.Etale.Basic
 public import Lib.General.NumberTheory.ImaginaryQuadraticField
-import Lib.General.Geometry.GaloisCovers
+import Lib.General.Algebra.ComplexEmbeddings
 import Lib.PadicComparison.Descent.TestCategory
 import Lib.PadicHodge.Crystalline.Basic
 
@@ -36,7 +37,7 @@ rings.
 
 ## Main definitions and results
 
-* `New.mem_normPairClosure_of_pow_eq`: an element `ζ` of `ℂ_p` of norm 1 with `ζ ^ q_p = ζ` is a
+* `New.mem_normPairClosure_of_pow_eq`: an element `ζ` of `ℂ_p` with `ζ ^ q_p = ζ` is a
   limit of images of integers `α` of `K`, in such a way that the image of `α ᾱ` tends to
   `ζ ^ (p + 1)`.
 * `New.CoeffRing.normLength`, `New.CoeffRing.normLength_addVal`: the rescaling of lengths of
@@ -59,7 +60,7 @@ II.
 A transcendental number can be sent to any transcendental element of `PadicAlgCl ℓ` by
 `New.exists_ringEquiv_extend`, and these elements have unbounded norm. The isomorphisms here are
 of abstract fields; no continuity is required. This is the algebraicity input used for the
-common multiplier in `New.HeightLe.nonneg_of_one`.
+common multiplier in `TauCeti.PrimePadicIso.HeightLe.nonneg_of_one`.
 -/
 
 /-- Let `ℓ` be a prime. If the `ℓ`-adic norms of the images of `x : ℂ` under all field isomorphisms
@@ -74,7 +75,7 @@ lemma New.isAlgebraic_of_norm_complexToCp_le {ℓ : ℕ} [Fact ℓ.Prime] {x : �
     ((Algebraic.countable ℚ (PadicAlgCl ℓ)).dense_compl ℚ_[ℓ]).exists_mem_open
       (isOpen_Ioi.preimage continuous_norm) (NormedField.exists_lt_norm _ c)
   -- Transcendence is precisely injectivity of the two evaluations on `ℚ[X]`.
-  -- Relative Steinitz (`Lib.General.Geometry.GaloisCovers`) extends their identification to
+  -- Relative Steinitz (`Lib.General.Algebra.ComplexEmbeddings`) extends their identification to
   -- a field isomorphism, since the two ambient fields have the same uncountable cardinality.
   have : Countable (Polynomial ℚ) := (Polynomial.basisMonomials ℚ).repr.injective.countable
   rw [isAlgebraic_iff_not_injective, not_not] at hx hy
@@ -113,20 +114,39 @@ lemma tendsto_pow_pow_of_norm_sub_one_lt {u : ℂ_[p]} (hu : ‖u - 1‖ < 1) {q
   simpa [Function.comp_def, ← hκ] using (κ.prop.tendsto 0).comp
     (tendsto_pow_atTop_nhds_zero_of_norm_lt_one (norm_natCast_lt_one_iff.mpr hq))
 
-/-- If `x` and `y` in the valuation ring of `ℂ_p` have the same residue, `‖y‖ = 1`, `p ∣ q` and
-`y ^ q ^ n = y` for all `n`, then `x ^ q ^ n` tends to `y`. -/
+/-- A nonzero fixed point of the `q`-th power map, with `p ∣ q`, has norm one. -/
+private lemma norm_eq_one_of_pow_eq_self_of_dvd {q : ℕ} (hq : p ∣ q) {y : ℂ_[p]}
+    (hy_ne : y ≠ 0) (hy : y ^ q = y) : ‖y‖ = 1 := by
+  have hq_one : q ≠ 1 := fun h ↦ hp.out.not_dvd_one (h ▸ hq)
+  by_contra h_norm
+  apply hq_one
+  apply pow_right_injective₀ (norm_pos_iff.mpr hy_ne) h_norm
+  simpa only [norm_pow, pow_one] using congrArg norm hy
+
+/-- If `x` and `y` have the same residue in the valuation ring of `ℂ_p`, `p ∣ q`, and `y ^ q = y`,
+then the powers `x ^ (q ^ n)` tend to `y`. -/
 lemma tendsto_pow_pow_of_residue_eq {q : ℕ} (hq : p ∣ q) {x y : valRingCp p}
-    (hxy : residue (valRingCp p) x = residue (valRingCp p) y) (hy : ‖y.val‖ = 1)
-    (hy_fixed : ∀ n : ℕ, y.val ^ q ^ n = y.val) :
+    (hxy : residue (valRingCp p) x = residue (valRingCp p) y) (hy : y.val ^ q = y.val) :
     Filter.Tendsto (fun n : ℕ ↦ x.val ^ q ^ n) Filter.atTop (nhds y.val) := by
-  have hy_ne : y.val ≠ 0 := norm_pos_iff.1 (one_pos.trans_eq hy.symm)
   have h_sub : ‖x.val - y.val‖ < 1 := residue_eq_iff_valuation_sub_lt_one.1 hxy
-  have h_div : ‖x.val / y.val - 1‖ < 1 := by simpa [div_sub_one hy_ne, hy] using h_sub
-  simpa [div_pow, hy_fixed, hy_ne] using
+  obtain rfl | hy_ne := eq_or_ne y 0
+  · -- A lift of zero has norm less than one, and the exponents tend to infinity.
+    have hq_ne : q ≠ 0 := fun h ↦ by simp [h] at hy
+    have h_small : ‖x.val‖ < 1 := by simpa using h_sub
+    have hq_gt : 1 < q := hp.out.one_lt.trans_le (Nat.le_of_dvd (Nat.pos_of_ne_zero hq_ne) hq)
+    exact (tendsto_pow_atTop_nhds_zero_of_norm_lt_one h_small).comp
+      (tendsto_pow_atTop_atTop_of_one_lt hq_gt)
+  have hy_val : y.val ≠ 0 := fun h ↦ hy_ne (Subtype.ext h)
+  have hy_norm := norm_eq_one_of_pow_eq_self_of_dvd hq hy_val hy
+  have hy_fixed (n : ℕ) : y.val ^ q ^ n = y.val := by
+    simpa using Function.iterate_fixed (f := (· ^ q)) hy n
+  have h_div : ‖x.val / y.val - 1‖ < 1 := by simpa [div_sub_one hy_val, hy_norm] using h_sub
+  simpa [div_pow, hy_fixed, hy_val] using
     (tendsto_pow_pow_of_norm_sub_one_lt h_div hq).mul_const y.val
 
 variable (d : ℕ) [PrimeSevenModEight d]
 
+/-- The element `I * √d` lies in `quadInt d`. -/
 lemma I_mul_sqrt_mem_quadInt : I * √d ∈ quadInt d := ⟨sqrtNegDInt d, by simp [two_mul]⟩
 
 /-- Let `p` be a prime, `d` a prime congruent to 7 modulo 8, and let `φ` map the integers of
@@ -176,6 +196,7 @@ lemma QuadField.exists_map_eq_and_map_star_eq_pow {k : Type*} [Field k] [CharP k
 variable [PadicPlace p]
 
 omit [PrimeSevenModEight d] in
+/-- The image of `I * √d` under `ιₚ` squares to `-d`. -/
 lemma map_I_mul_sqrt_sq : ιₚ (I * √d) ^ 2 = -d := by
   simpa using congrArg (fun w : QuadField d ↦ ιₚ (w : ℂ)) (sqrtNegD_sq d)
 
@@ -184,11 +205,16 @@ integer of `K = ℚ(√-d)`. -/
 noncomputable def normPairClosure : Set (ℂ_[p] × ℂ_[p]) :=
   closure {(ιₚ a, ιₚ (a * conj a)) | a ∈ quadInt d}
 
-/-- If `ζ` is an element of `ℂ_p` of norm `1` with `ζ ^ q_p = ζ`, where `q_p = primeNorm d p`
+/-- If `ζ` is an element of `ℂ_p` with `ζ ^ q_p = ζ`, where `q_p = primeNorm d p`
 (`p ^ 2` if `chiK d p = -1`, else `p`), then `(ζ, ζ ^ (p + 1))` lies in `normPairClosure d`: it is a
 limit of images under `ιₚ` of pairs `(α, α ᾱ)` with `α` an integer of `K = ℚ(√-d)`. -/
-lemma mem_normPairClosure_of_pow_eq {ζ : ℂ_[p]} (hζ_norm : ‖ζ‖ = 1)
-    (hζ_pow : ζ ^ primeNorm d p = ζ) : (ζ, ζ ^ (p + 1)) ∈ normPairClosure d := by
+lemma mem_normPairClosure_of_pow_eq {ζ : ℂ_[p]} (hζ_pow : ζ ^ primeNorm d p = ζ) :
+    (ζ, ζ ^ (p + 1)) ∈ normPairClosure d := by
+  obtain rfl | hζ_ne := eq_or_ne ζ 0
+  · exact subset_closure ⟨0, (quadInt d).zero_mem, by simp⟩
+  set q := primeNorm d p
+  have hq : p ∣ q := by simp [q, apply_ite]
+  have hζ_norm := norm_eq_one_of_pow_eq_self_of_dvd hq hζ_ne hζ_pow
   -- Lift the residue of `ζ` to an integer `a` of `K` whose conjugate lifts that of `ζ ^ p`.
   let φ : 𝓞 (QuadField d) →+* valRingCp p :=
     ((ιₚ.domRestrict (QuadField d)).comp (algebraMap _ _)).codRestrict (valRingCp p)
@@ -197,12 +223,11 @@ lemma mem_normPairClosure_of_pow_eq {ζ : ℂ_[p]} (hζ_norm : ‖ζ‖ = 1)
   obtain ⟨a, ha, ha_star⟩ := exists_map_eq_and_map_star_eq_pow d
     ((residue (valRingCp p)).comp φ) (residue _ z)
     ((map_pow (residue _) z _).symm.trans (congrArg _ (Subtype.ext hζ_pow)))
-  set q := primeNorm d p
-  have hq : p ∣ q := by simp [q, apply_ite]
-  have hζ_fixed n : ζ ^ q ^ n = ζ := by simpa using Function.iterate_fixed (f := (· ^ q)) hζ_pow n
-  have lim_a := tendsto_pow_pow_of_residue_eq hq ha hζ_norm hζ_fixed
-  have lim_star := tendsto_pow_pow_of_residue_eq (y := z ^ p) hq ha_star
-    (by simp [z, hζ_norm]) (by simp [z, pow_right_comm _ p, hζ_fixed])
+  have lim_a := tendsto_pow_pow_of_residue_eq hq ha hζ_pow
+  have hz_p_pow : (z ^ p).val ^ q = (z ^ p).val := by
+    change (ζ ^ p) ^ q = ζ ^ p
+    rw [pow_right_comm, hζ_pow]
+  have lim_star := tendsto_pow_pow_of_residue_eq hq ha_star hz_p_pow
   refine mem_closure_iff_seq_limit.2 ⟨_, fun n ↦ ⟨_, ⟨a ^ q ^ n, rfl⟩, rfl⟩, ?_⟩
   simpa [φ, RingHom.codRestrict, pow_succ'] using lim_a.prodMk_nhds (lim_a.mul lim_star)
 
@@ -247,20 +272,24 @@ lemma ellVal_le_add_iff (hy : ‖y‖ ≤ 1) :
 lemma ellVal_le_iff : ellVal x ≤ c ↔ ℓ ^ (-c.toReal) ≤ ‖x‖ := by
   simpa [ellVal] using ellVal_le_add_iff norm_one.le
 
+/-- The truncated valuation compares norms in reverse order after capping the norm of `y` at one.
+When `‖y‖ ≥ 1` its valuation is zero, so the comparison asks whether `‖x‖ ≥ 1` as well. -/
+lemma ellVal_le_ellVal_iff : ellVal x ≤ ellVal y ↔ min ‖y‖ 1 ≤ ‖x‖ := by
+  obtain hy | hy := le_total ‖y‖ 1
+  · simpa [min_eq_left hy] using (ellVal_le_add_iff (x := x) (c := 0) hy)
+  have zero_iff (z : PadicAlgCl ℓ) : ellVal z = 0 ↔ 1 ≤ ‖z‖ := by
+    simpa using (ellVal_le_iff (x := z) (c := 0))
+  simp [min_eq_right hy, (zero_iff y).2 hy, zero_iff]
+
 /-- For `x`, `y` in `intQpBar ℓ`, the valuation ring of ℚ̄_ℓ, `x` divides `y` exactly if
 v(x) ≤ v(y), where v = `ellVal` is the normalised valuation. -/
-lemma Selmer.dvd_iff_ellVal_le {x y : intQpBar ℓ} : x ∣ y ↔ ellVal x.val ≤ ellVal y.val :=
-  calc x ∣ y ↔ ‖y.val‖ ≤ ‖x.val‖ := (Valuation.integer.integers _).dvd_iff_le
-    _ ↔ _ := by simpa using (ellVal_le_add_iff (x := x.val) (c := 0) y.prop).symm
+lemma Selmer.dvd_iff_ellVal_le {x y : intQpBar ℓ} : x ∣ y ↔ ellVal x.val ≤ ellVal y.val := by
+  rw [ellVal_le_ellVal_iff, min_eq_left (show ‖y.val‖ ≤ 1 from y.prop)]
+  exact (Valuation.integer.integers _).dvd_iff_le
 
 /-- The valuation v = `ellVal` is antitone in the norm: if `‖y‖ ≤ ‖x‖`, then v(x) ≤ v(y). -/
-lemma ellVal_le_ellVal (h_le : ‖y‖ ≤ ‖x‖) : ellVal x ≤ ellVal y := by
-  obtain rfl | hy_ne := eq_or_ne y 0
-  · simp [ellVal]
-  have hy_pos : 0 < ‖y‖ := norm_pos_iff.2 hy_ne
-  rw [ellVal, ellVal, ite_eq_right (hy_pos.trans_le h_le).ne', ite_eq_right hy_pos.ne']
-  gcongr
-  exact mod_cast (Fact.out : ℓ.Prime).one_lt
+lemma ellVal_le_ellVal (h_le : ‖y‖ ≤ ‖x‖) : ellVal x ≤ ellVal y :=
+  ellVal_le_ellVal_iff.2 ((min_le_left _ _).trans h_le)
 
 /-- The normalised valuation v = `ellVal` on ℚ̄_ℓ (v(x) is the positive part of −log_ℓ ‖x‖, and v(0)
 = ∞) is subadditive on products: v(xy) ≤ v(x) + v(y). -/
@@ -275,6 +304,7 @@ lemma ellVal_mul_le : ellVal (x * y) ≤ ellVal x + ellVal y := by
     ite_eq_right (mul_ne_zero hx hy), logb_mul hx hy, neg_add]
   exact ofReal_add_le
 
+/-- The normalised valuation `ellVal` of `x ^ k` is `k` times that of `x`. -/
 @[simp]
 lemma ellVal_pow (k : ℕ) : ellVal (x ^ k) = k * ellVal x := by
   obtain rfl | hk := eq_or_ne k 0
@@ -289,22 +319,27 @@ lemma ellVal_natCast {n : ℕ} (hn : n ≠ 0) : ellVal (ℓ := ℓ) n = padicVal
   simp [hn, h_norm, Padic.norm_eq_zpow_neg_valuation, ellVal, logb_pow, Fact.out, NeZero.ne,
     Nat.padicValNat_def]
 
+/-- The normalised valuation `ellVal` of `ℓ` is `1`. -/
 @[simp]
 lemma ellVal_ell : ellVal (ℓ : PadicAlgCl ℓ) = 1 := by
   simp [norm_p_eq_inv, ellVal, NeZero.ne, Fact.out]
 
+/-- For each nonzero order, `ℚ̄_ℓ` has a primitive root of unity of norm `1`. -/
+lemma exists_isPrimitiveRoot_norm_eq_one (n : ℕ) [NeZero n] :
+    ∃ ζ : PadicAlgCl ℓ, IsPrimitiveRoot ζ n ∧ ‖ζ‖ = 1 := by
+  obtain ⟨ζ, hζ⟩ := HasEnoughRootsOfUnity.exists_isPrimitiveRoot (PadicAlgCl ℓ) n
+  exact ⟨ζ, hζ, (hζ.isOfFinOrder (NeZero.ne n)).norm_eq_one⟩
+
 namespace CoeffRing
 
 /-! ### Coefficient rings: units, lengths, roots of unity and finite quotients -/
-
-lemma isUnit_iff_norm_eq_one (x : ↑O) : IsUnit x ↔ ‖x.val‖ = 1 := by
-  simp [isUnit_iff_dvd_one, dvd_iff_norm_le, le_antisymm_iff]
 
 variable (O) in
 /-- A chosen uniformiser of the discrete valuation ring `O`. -/
 protected noncomputable def uniformizer : ↑O := (exists_irreducible O).choose
 
 variable (O) in
+/-- The chosen uniformiser of `O` is irreducible. -/
 lemma irreducible_uniformizer : Irreducible O.uniformizer := (exists_irreducible O).choose_spec
 
 /-- Normalised length: the additive map sending n to n·v(ϖ) and ∞ to ∞, where ϖ is the chosen
@@ -315,6 +350,7 @@ noncomputable def normLength : ℕ∞ →+ ℝ≥0∞ :=
       map_zero' := by simp
       map_add' := by simp [add_mul] }
 
+/-- The normalised length of `∞` is `∞`. -/
 lemma normLength_top : O.normLength ⊤ = ∞ := rfl
 
 /-- The normalised length of `n` is `-n log_ℓ ‖ϖ‖`, with `ϖ` the chosen uniformiser of `O`. -/
@@ -339,10 +375,12 @@ lemma normLength_addVal (x : ↑O) : O.normLength (addVal O x) = ellVal x.val :=
     simp [← mul_neg, hϖ.ne_zero, hu_norm, ellVal, logb_pow]
   rw [addVal_def' u hϖ n, h_ellVal, normLength_natCast]
 
+/-- The normalised length of `k * g` is `k` times that of `g`, for `k` a natural number. -/
 @[simp]
 lemma normLength_natCast_mul (k : ℕ) (g : ℕ∞) : O.normLength (k * g) = k * O.normLength g := by
   simp [← nsmul_eq_mul]
 
+/-- The normalised length is monotone. -/
 @[gcongr]
 lemma normLength_mono : Monotone O.normLength := fun a b hab ↦ by
   obtain ⟨c, rfl⟩ := le_iff_exists_add.1 hab
@@ -353,9 +391,9 @@ inside ℚ̄_ℓ) that are sufficiently large with respect to inclusion contain 
 of unity. -/
 lemma eventually_exists_isPrimitiveRoot (k : ℕ) [NeZero k] :
     ∀ᶠ O : CoeffRing ℓ in Filter.atTop, ∃ ζ : ↑O, IsPrimitiveRoot ζ k := by
-  obtain ⟨ζ, hζ⟩ := HasEnoughRootsOfUnity.exists_isPrimitiveRoot (PadicAlgCl ℓ) k
-  -- a root of unity has norm `1`, so it lies in all large enough `O`
-  filter_upwards [eventually_mem (hζ.isOfFinOrder (NeZero.ne k)).norm_eq_one.le] with O hO
+  obtain ⟨ζ, hζ, h_norm⟩ := exists_isPrimitiveRoot_norm_eq_one (ℓ := ℓ) k
+  -- A root of unity has norm `1`, so it lies in all large enough `O`.
+  filter_upwards [eventually_mem h_norm.le] with O hO
   exact ⟨⟨ζ, hO⟩, .coe_submonoidClass_iff.1 hζ⟩
 
 /-- A coefficient ring is an ℓ-adic integer ring; its quotients by nonzero ideals are finite, as

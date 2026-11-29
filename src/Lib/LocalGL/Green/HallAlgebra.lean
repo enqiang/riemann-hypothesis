@@ -17,6 +17,7 @@ import Mathlib.RingTheory.Henselian
 import Mathlib.RingTheory.RegularLocalRing.Defs
 public import Lib.General.Groups.BesselGroups
 public import Lib.General.Groups.CharacterTheory
+import TauCeti.LinearAlgebra.Charpoly.Quotient
 
 /-!
 # Hall algebra of class functions: induction product, Mackey formula, Frobenius reciprocity
@@ -99,6 +100,7 @@ variable {k}
 by choosing a basis of V. -/
 def simClassOf : SimClass k := Quot.mk _ ⟨finrank k V, (finBasis k V).equivFun.conj g⟩
 
+/-- The similarity class of the representative `c.out.2` is the class `c` itself. -/
 @[simp]
 lemma simClassOf_out : simClassOf c.out.2 = c := (sound ⟨_, rfl⟩).symm.trans c.out_eq
 
@@ -203,6 +205,8 @@ lemma simClassOf_eq_iff :
   · rintro ⟨e, he⟩
     exact ⟨b.symm ≪≫ₗ e ≪≫ₗ c, by simp [DFunLike.ext_iff, he]⟩
 
+/-- Endomorphisms conjugate by a linear isomorphism `e` (that is, `e ∘ g = g' ∘ e`)
+have the same similarity class. -/
 lemma simClassOf_eq_of_equiv (e : V ≃ₗ[k] V') (he : ∀ x : V, e (g x) = g' (e x)) :
     simClassOf g = simClassOf g' :=
   simClassOf_eq_iff.mpr ⟨e, he⟩
@@ -214,6 +218,7 @@ lemma exists_equiv_simClassOf_out (g : End k V) :
       e ((simClassOf g).out.2 x) = g (e x) :=
   simClassOf_eq_iff.mp (simClassOf_out (simClassOf g))
 
+/-- The dimension of `simClassOf g` equals the finite rank of `V` over `k`. -/
 @[simp]
 lemma dim_simClassOf : (simClassOf g).dim = finrank k V :=
   SimClass.dim_mk (k := k) _
@@ -768,21 +773,8 @@ omit [Finite k] in
 /-- For an `a`-stable subspace `U`, the characteristic polynomial of `a` is the product of those of
 its restriction to `U` and of the induced map on `V ⧸ U`. -/
 lemma charpoly_endOnSub_mul_endOnQuot (U : StableSubspace a) :
-    U.endOnSub.charpoly * U.endOnQuot.charpoly = a.charpoly := by
-  -- In a basis of `V` made of a basis of `U` and lifts of a basis of `V ⧸ U`, the matrix of `a`
-  -- is block upper triangular, with the matrices of `U.endOnSub` and `U.endOnQuot` on the diagonal.
-  let bU := chooseBasis k U.val
-  let bQ := chooseBasis k (V ⧸ U.val)
-  let M := toMatrix (bU.sumQuot bQ) (bU.sumQuot bQ) a
-  have h_block :
-      M = .fromBlocks (toMatrix bU bU U.endOnSub) M.toBlocks₁₂ 0 (toMatrix bQ bQ U.endOnQuot) := by
-    -- For the lower right block, `bQ j` is the class of the lifted basis vector. (Without
-    -- `-Basis.sumQuot_inr` the reversed rewrite loops.)
-    ext (i | i) (j | j) <;>
-      simp [M, U.property, endOnSub, restrict_apply, (mk_eq_zero _).2, Matrix.toBlocks₁₂, endOnQuot,
-        ← Basis.sumQuot_inr bU bQ, -Basis.sumQuot_inr, toMatrix_apply]
-  have h_charpoly : a.charpoly = M.charpoly := (charpoly_toMatrix a _).symm
-  rw [h_charpoly, h_block, Matrix.charpoly_fromBlocks_zero₂₁, charpoly_toMatrix, charpoly_toMatrix]
+    U.endOnSub.charpoly * U.endOnQuot.charpoly = a.charpoly :=
+  (LinearMap.charpoly_eq_charpoly_restrict_mul_charpoly_mapQ U.val a U.prop).symm
 
 end MackeyFormula
 

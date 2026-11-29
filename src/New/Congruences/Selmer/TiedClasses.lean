@@ -97,6 +97,8 @@ lemma comap_tiedSelmer_eq :
   ext z
   exact T.mem_tiedSelmer_iff
 
+/-- The tied Selmer group `T.tiedSelmer R J x i a` is contained in the
+module `Z1` of continuous 1-cocycles of `T / a`. -/
 lemma tiedSelmer_le_Z1 : T.tiedSelmer R J x i a ≤ Z1 (T.reductionModule ha).ρ := fun _ hz ↦
   T.tiedCocycles_le_Z1 ha (T.mem_tiedSelmer_iff.1 hz).1
 
