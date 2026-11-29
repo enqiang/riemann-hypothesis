@@ -1,6 +1,5 @@
 module
 
-import TauCeti.RingTheory.Smooth.Lifting
 import TauCeti.AlgebraicGeometry.Frobenius.Perfect
 import Mathlib.CategoryTheory.Limits.Shapes.Connected
 import Mathlib.FieldTheory.IsPerfectClosure
@@ -13,10 +12,10 @@ public import Lib.PadicComparison.Descent.TestCovers -- shake: keep (needed publ
 
 Fix a prime p (the class `ThePrime p`). An algebra is perfect when x ↦ x^p is bijective; for hp :
 p = 0, `frobPow hp 1` is this map x ↦ x^p as a ring endomorphism, and O♭ denotes the tilt of the
-ring of integers of ℂ_p. The file constructs perfections of quotients and perfected blow-up charts,
-and it shows that étale algebras lift along surjections and are perfect over a perfect base in which
-p = 0. It also proves that a Laurent polynomial that is a polynomial both in T and in T⁻¹ is
-constant.
+ring of integers of ℂ_p. The file constructs perfections of quotients and of the affine charts of
+`f V = g U` in the projective line with coordinates `[U : V]`. It shows that étale algebras lift
+along surjections and are perfect over a perfect base in which p = 0. It also proves that a Laurent
+polynomial that is a polynomial both in T and in T⁻¹ is constant.
 
 ## Main definitions and results
 
@@ -30,8 +29,6 @@ constant.
   with p = 0, perfected charts B₁ (where g ∣ f) and B₂ (where f ∣ g) form an exact sequence
   B → B₁ × B₂ → B₀ → 0; the proof splits Laurent polynomials by
   `New.Variety.surjective_toLaurent_add_invert`.
-* `New.Variety.exists_etale_lift`: an étale algebra over a quotient of C lifts to an étale algebra
-  over C.
 * `New.Variety.perfectRing_of_etale`: an étale algebra over a perfect ring in which p = 0 is
   perfect.
 
@@ -75,7 +72,7 @@ namespace New.Variety
 
 variable {p : ℕ}
 /-!
-## Perfect algebras, tensor products and blow-up charts
+## Perfect algebras, tensor products and divisibility
 
 The category `New.Variety.PerfectAlg p S` of perfect S-algebras, mostly for a ring S with p = 0. The
 tilt of a p-adic test (`New.Variety.PadicTest`) is a perfect O♭-algebra.
@@ -238,7 +235,7 @@ lemma perfectRing_of_pow_surjective (hp : (p : S) = 0) [IsReduced S]
   have h_inj : Injective (frobPow hp 1) := (injective_iff_map_eq_zero _).2 (by simp [ne])
   exact ⟨by rwa [coe_frobPow_one] at h_inj, h_surj⟩
 
-/-! ### Tensor products and blow-up charts -/
+/-! ### Tensor products and divisibility -/
 
 lemma perfectRing_tensor (hp : (p : S) = 0) [PerfectRing S p] (B D : PerfectAlg p S) :
     PerfectRing (B.obj ⊗[S] D.obj) p := by
@@ -335,6 +332,7 @@ lemma surjective_blowup_difference (hp : (p : S) = 0) {B B₁ B₂ B₀ : Perfec
     _ = j₁ (E₁ P) + j₂ (E₂ (X * Q)) := by rw [← map_pow, ← map_pow, hy, hz]
     _ = w ^ p ^ n := by rw [hj₁, hj₂, ← hw, map_add]
 
+omit [ThePrime p] in
 /-- Let B, B₁, B₂, B₀ be perfect S-algebras (x ↦ x^p is bijective on them). Let E₁, E₂ map B[X] to
 B₁, B₂, let E₀ map B[T, T⁻¹] to B₀, and let j₁, j₂ satisfy j₁ (E₁ P) = E₀ (P(T)) and j₂ (E₂ P) = E₀
 (P(T⁻¹)). Suppose E₁, E₂ kill f - g X, respectively g - f X, every element of B₁, B₂ has a p^n-th
@@ -399,10 +397,11 @@ lemma exists_factor_through_blowup_charts (hp : (p : S) = 0) {B B₁ B₂ : Perf
     exact ⟨K, η, ψ.comp (.snd S _ _), hη,
       AlgHom.ext fun b ↦ by simpa using AlgHom.congr_fun hψ (C b)⟩
 
-/-- The two charts of the blow-up of (f, g), perfected. For S perfect with p = 0 and f, g in a
-perfect S-algebra B there are perfect S-algebras B₁, B₂ under B, and B₀, such that (a) g ∣ f in
-B₁ and f ∣ g in B₂; (b) B → B₁ × B₂ → B₀ → 0 is an exact sequence of S-modules; (c) the first
-map is injective after tensoring over S with any perfect S-algebra. -/
+/-- The two affine charts of `f V = g U` in the projective line over `B`, perfected.
+For `S` perfect with `p = 0` and `f, g` in a perfect `S`-algebra `B`, there are perfect
+`S`-algebras B₁ and B₂ under B, and B₀, such that (a) g ∣ f in B₁ and f ∣ g in B₂,
+(b) B → B₁ × B₂ → B₀ → 0 is an exact sequence of S-modules, and (c) the first map is injective
+after tensoring over S with any perfect S-algebra. -/
 lemma exists_perfect_blowup_charts (hp : (p : S) = 0) [PerfectRing S p] (B : PerfectAlg p S)
     (f g : B.obj) :
     ∃ (B₁ B₂ B₀ : PerfectAlg p S) (i₁ : B.obj →ₐ[S] B₁.obj) (i₂ : B.obj →ₐ[S] B₂.obj)
@@ -445,16 +444,6 @@ section EtalePerfect
 open Function Algebra RingHom NeZero TensorProduct FormallyUnramified Etale IsLocalization Away
 
 variable [ThePrime p] (C D : Type) [CommRing C] [CommRing D] [Algebra C D]
-
-/-- Étale algebras lift along surjections: if C → D is onto and B is étale over D, then
-B ≅ D ⊗_C T as D-algebras for some étale C-algebra T. -/
-@[stacks 04D1 "stated for a surjective ring map"]
-lemma exists_etale_lift (B : Type*) [CommRing B] [Algebra D B] [h_etale : Etale D B]
-    (h_surj : Surjective (algebraMap C D)) :
-    ∃ T : CommAlg C, Algebra.Etale C T ∧ Nonempty (D ⊗[C] T ≃ₐ[D] B) := by
-  obtain ⟨T, _, _, h_etale_T, e⟩ :=
-    Algebra.Etale.exists_tensorProduct_algEquiv_of_surjective C D B h_surj
-  exact ⟨.of _ T, h_etale_T, e⟩
 
 open AlgebraicGeometry in
 /-- An étale algebra over a perfect ring in which p = 0 is perfect. -/

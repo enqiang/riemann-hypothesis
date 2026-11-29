@@ -241,25 +241,6 @@ def matchOf (χ : MulChar R ℂ) (e : b ⊕ a ≃ n) (Ψ : Matrix n b R → ℂ)
 
 variable {χ : MulChar R ℂ} {e : b ⊕ a ≃ n} {Φ Φ' : Matrix a n R → ℂ} {Ψ : Matrix n b R → ℂ}
 
-omit [Fintype R] [DecidableEq a] in
-/-- If the rows `a` of `γ⁻¹` and `γ'⁻¹` agree, then the columns `b` of `γ'` are those of `γ`
-multiplied on the right by an invertible `h` with `det γ' = det γ * det h`. -/
-lemma exists_firstCols_eq_mul_of_invLastRows_eq {γ γ' : GL n R}
-    (h_eq : invLastRows e γ = invLastRows e γ') :
-    ∃ h : GL b R, firstCols e γ' = firstCols e γ * h.val ∧ γ'.val.det = γ.val.det * h.val.det := by
-  have h_cols : firstCols e γ * (invFirstRows e γ * firstCols e γ') = firstCols e γ' :=
-    firstCols_mul_invFirstRows_mul e γ (by rw [h_eq, invLastRows_mul_firstCols])
-  let h : GL b R := .mk'' (invFirstRows e γ * firstCols e γ') <|
-    isUnit_det_of_left_inverse (B := invFirstRows e γ' * firstCols e γ) <| by
-      rw [Matrix.mul_assoc, h_cols, invFirstRows_mul_firstCols]
-  refine ⟨h, h_cols.symm, ?_⟩
-  let d : R := ((fromRows (invFirstRows e γ) (invLastRows e γ)).submatrix e.symm id).det
-  have h_one : d * γ.val.det = 1 := by
-    rw [det_fromRows_invLastRows, invFirstRows_mul_firstCols, det_one]
-  have h_mixed : d * γ'.val.det = h.val.det := by
-    simp only [d, h, h_eq, det_fromRows_invLastRows, GeneralLinearGroup.val_mk'']
-  linear_combination γ.val.det * h_mixed - γ'.val.det * h_one
-
 omit [DecidableEq a] [Fintype R] in
 /-- If `Ψ` vanishes off the matrices `firstCols e γ` (the columns `b` of an invertible `γ`) and
 satisfies `χ (det h) Ψ (y h) = Ψ y` for invertible `b × b` matrices `h`, then `Φ = matchOf χ e Ψ` is
@@ -303,18 +284,14 @@ lemma _root_.New.AreMatched.translate
     (h_matched : AreMatched (⊤ : Subring R) e χ Φ Ψ) (c : ℂ) (g : GL n R) :
     AreMatched (⊤ : Subring R) e χ (fun x : Matrix a n R ↦ c * χ g.val.det * Φ (x * g.val))
       fun y : Matrix n b R ↦ c * Ψ (g⁻¹.val * y) := by
-  have h_rows (k γ : GL n R) : invLastRows e γ * k.val = invLastRows e (k⁻¹ * γ) := by
-    simp [← ext_iff, Matrix.mul_apply]
-  have h_cols (k γ : GL n R) : k.val * firstCols e γ = firstCols e (k * γ) := by
-    simp [← ext_iff, Matrix.mul_apply]
   have h_mem_top (γ : GL n R) : γ ∈ intGL n (⊤ : Subring R) := by simp [mem_intGL]
   refine ⟨fun x h_ne ↦ ?_, fun y h_ne ↦ ?_, fun γ _ ↦ ?_⟩
   · obtain ⟨γ, -, hγ⟩ := h_matched.supp_left (x * g.val) (right_ne_zero_of_mul h_ne)
-    exact ⟨g * γ, h_mem_top _, by simpa [← hγ] using h_rows g⁻¹ γ⟩
+    exact ⟨g * γ, h_mem_top _, by simpa [← hγ] using invLastRows_mul e g⁻¹ γ⟩
   · obtain ⟨γ, -, hγ⟩ := h_matched.supp_right (g⁻¹.val * y) (right_ne_zero_of_mul h_ne)
-    exact ⟨g * γ, h_mem_top _, by simp [← h_cols, ← hγ]⟩
+    exact ⟨g * γ, h_mem_top _, by simp [← mul_firstCols, ← hγ]⟩
   · have h_det : γ.val.det = g.val.det * (g⁻¹ * γ).val.det := by simp [← det_mul]
-    rw [h_rows, h_cols, h_matched.apply_eq _ (h_mem_top _), h_det, map_mul]
+    rw [invLastRows_mul, mul_firstCols, h_matched.apply_eq _ (h_mem_top _), h_det, map_mul]
     ring
 
 omit [Fintype N] [DecidableEq a] in
@@ -348,11 +325,11 @@ lemma hasLeftInv_toCols_of_hasLeftInv_toRows (e : b ⊕ a ≃ N ⊕ n) (k : GL (
   -- (`hasLeftInv_submatrix_invLastRows`).
   refine ⟨fun ⟨L, hL⟩ ↦ ?_, fun ⟨L, hL⟩ ↦ ?_⟩
   · have h_ext : fromCols L (0 : Matrix b n R) * firstCols e k = 1 := by
-      simpa [← ext_iff, Matrix.mul_apply] using hL
+      rw [← fromRows_toRows (firstCols e k), fromCols_mul_fromRows, Matrix.zero_mul, add_zero, hL]
     have h_zero : (fromCols L (0 : Matrix b n R)).submatrix id Sum.inr = 0 := toCols₂_fromCols L 0
     exact hasLeftInv_submatrix_invLastRows k h_ext Sum.inr_injective h_zero
   · have h_ext : fromCols (0 : Matrix b N R) L * firstCols e k = 1 := by
-      simpa [← ext_iff, Matrix.mul_apply] using hL
+      rw [← fromRows_toRows (firstCols e k), fromCols_mul_fromRows, Matrix.zero_mul, zero_add, hL]
     have h_zero : (fromCols (0 : Matrix b N R) L).submatrix id Sum.inl = 0 := toCols₁_fromCols 0 L
     exact hasLeftInv_submatrix_invLastRows k h_ext Sum.inl_injective h_zero
 

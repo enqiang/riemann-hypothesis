@@ -1,8 +1,10 @@
 module
 
+import Mathlib.Algebra.Category.Grp.EquivalenceGroupAddGroup
 import Mathlib.AlgebraicGeometry.Modules.Sheaf
 import Mathlib.AlgebraicGeometry.Morphisms.LocalFlatDescent
 import Mathlib.CategoryTheory.EffectiveEpi.Comp
+import TauCeti.AlgebraicGeometry.Group.Smooth
 public import Lib.Shimura.ThetaNormality.RiemannRelation
 public import Lib.Shimura.Uniformisation.TorusModel
 public import Lib.Adelic.Hecke.ClassSums
@@ -176,17 +178,6 @@ attribute [local instance low] Fintype.ofFinite
 variable {V ι κ : Type} [FinComplexSpace V] {S : Scheme} [IsReduced S] [IsLocallyNoetherian S]
   [Finite ι] {η : κ → (Spec (CommRingCat.of ℂ) ⟶ S)}
 
-omit [Finite ι] in
-/-- Homogeneous coordinates for a product of line bundles: if for each factor `l : K` the values
-`θ k (w l)`, `k : ι`, are homogeneous coordinates of `t` for `M l`, then the products
-`∏ l, θ (μ l) (w l)`, indexed by `μ : K → ι`, are homogeneous coordinates of `t` for the product
-bundle `LineBundle.pi M`. Here `V` is any type. -/
-lemma LineBundle.IsHomogeneousCoords.pi {K : Type} {X : Scheme} {t : Spec (CommRingCat.of ℂ) ⟶ X}
-    {V : Sort*} [Fintype K] {M : K → LineBundle X ι} {θ : ι → V → ℂ} {w : K → V}
-    (h : ∀ l : K, (M l).IsHomogeneousCoords t fun k : ι ↦ θ k (w l)) :
-    (LineBundle.pi M).IsHomogeneousCoords t fun μ : K → ι ↦ ∏ l : K, θ (μ l) (w l) := by
-  simp_all [IsHomogeneousCoords, landsIn_iInf, Finset.prod_ne_zero_iff, Finset.prod_mul_distrib]
-
 open HasRingHomProperty MorphismProperty Hom in
 omit [IsReduced S] in
 /-- A flat proper commutative group scheme A over a locally noetherian S is smooth if every point of
@@ -204,16 +195,14 @@ lemma smooth_of_allSpecializeTo_isReduced {A : Over S} [AddObj A] [Flat A.hom] [
   obtain ⟨x, hyx, hx⟩ : ∃ x : A.left, y ⤳ x ∧ π x = t (closedPoint k) :=
     π.isClosedMap.specializingMap h_spec
   refine hyx.mem_open π.smoothLocus.is_open' ?_
-  -- The fibre along t is a reduced group over an algebraically closed field: its smooth locus is
-  -- dense, hence non-empty, and translations spread smoothness to the whole group.
+  -- The fibre is a reduced group scheme over an algebraically closed field.
   have h_geom : Smooth (pullback.snd π t) := by
-    have h_dense : Dense ((pullback.snd π t).smoothLocus : Set ↥(Limits.pullback π t)) :=
-      (pullback.snd π t).dense_smoothLocus_of_perfectField
-    -- The fibre is non-empty: it contains a point over `x`.
-    have h_nonempty : Nonempty (pullback.snd π t).smoothLocus :=
-      (h_dense.nonempty_iff.mpr (Pullback.exists_preimage_pullback x _ hx).nonempty).to_subtype
-    refine (pullbackAddObj t).property_of_isOpenImmersion _ (Opens.ι _) h_nonempty ?_
-    simp [π, ← smoothLocus_eq_top_iff, ← preimage_smoothLocus_eq]
+    let G := Over.mk (pullback.snd π t)
+    let : AddObj G := pullbackAddObj t
+    -- Write the group law multiplicatively on the same functor of points.
+    let : GrpObj G := GrpObj.ofRepresentableBy G (yonedaAddGrpObj G ⋙ AddGrpCat.toGrp)
+      (yonedaAddGrpObjRepresentableBy G)
+    exact TauCeti.AlgebraicGeometry.smooth_of_grpObj_of_isAlgClosed_of_isReduced _
   obtain ⟨U, hU, htU⟩ : ∃ V : S.Opens, IsAffineOpen V ∧ LandsIn t V := exists_isAffineOpen_landsIn t
   have hxU : π x ∈ U := by
     simpa only [hx] using landsIn_iff_mem.mp htU
@@ -253,9 +242,10 @@ lemma smooth_of_allSpecializeTo_isReduced {A : Over S} [AddObj A] [Flat A.hom] [
           (Spec.map (π.appLE U W hWU) _))) h_fibre))
   exact h_alg_smooth.formallySmooth
 
+omit [IsReduced S] [Finite ι] in
 /-- Group and module laws by density. Let `V` be a finite-dimensional complex space, `O` a
-commutative ring and `S` reduced and locally noetherian with complex points `η i`, the finite
-subfamily `η ∘ j` being dense. Let `A` be flat and proper over `S` with a reduced geometric fibre at
+commutative ring and `S` locally noetherian with complex points `η i` and a dense subfamily
+`η ∘ j`. Let `A` be flat and proper over `S` with a reduced geometric fibre at
 a specialisation of every point, and let maps `e i : V → A(η i)` be such that all points `e i z`
 separate `A` and, for each `i`, the `e i v` separate the fibre of `A` over `η i`. If the addition,
 the zero and the action `F i` of `O` on `V` extend to morphisms `m`, `o` and `f c` of `A`, then `A`
@@ -713,7 +703,11 @@ lemma Variety.exists_maps_of_riemann_relation
   obtain ⟨G, hG, hG_pull⟩ := he_pairs.exists_map_of_coords
     (p := fun s ↦ Pi.lift fun l ↦ e s.1.1 (comb s.1.1 (doubledCoeffs p q l) s.2 s.1.2))
     hM (isProjEmbedding_pi (Pi.π _) (fun _ ↦ hN) (Pi.hom_ext _ _)) hM_coords
-    fun s ↦ .pi fun l ↦ by simpa [← comp_left, IsHomogeneousCoords.pull_iff] using he_coords _ _
+    fun s ↦ by
+      let z (l : (Bool ⊕ K) ⊕ Bool ⊕ K) := comb s.1.1 (doubledCoeffs p q l) s.2 s.1.2
+      refine IsHomogeneousCoords.pi (A := .of ℂ)
+        (v := fun l k ↦ (x s.1.1).thetaCoord k (z l)) fun l ↦ ?_
+      simpa [← comp_left, IsHomogeneousCoords.pull_iff] using he_coords s.1.1 (z l)
   refine ⟨fun l ↦ G ≫ Pi.π _ l, fun l i y z ↦ ?_, ?_⟩
   · rw [← assoc, hG ((i, y), z), Pi.lift_comp_π]
   · rw [← hM_class, ← hG_pull]

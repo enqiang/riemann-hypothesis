@@ -4,6 +4,7 @@ import Mathlib.Algebra.Order.Star.Real
 import Mathlib.Analysis.Matrix.PosDef
 import Mathlib.RingTheory.PiTensorProduct
 import Mathlib.RingTheory.SimpleRing.Principal
+import TauCeti.LinearAlgebra.Matrix.Triangular
 public import Lib.General.LinearAlgebra.MatricesNearIdentity
 import Lib.DiscreteSeries.FlenstedJensen.CasimirEigenfunction
 import Lib.DiscreteSeries.Holomorphic.HighestVectorExtension
@@ -251,13 +252,6 @@ variable {n : Type} [Fintype n] [DecidableEq n] {ε : n → ℤˣ} {h : ℕ} {l 
 
 attribute [local simp] mul_add add_mul mul_assoc lie_def principalMinor_eq_det coordProj
 
-/-- The determinant of a matrix that is triangular for an injective order `o` is the product of
-its diagonal entries. -/
-lemma det_eq_prod_diag_of_blockTriangular {b : Matrix n n ℂ} {o : n → ℤ} (ho : o.Injective) :
-    b.BlockTriangular o → b.det = ∏ i, b i i :=
-  let := LinearOrder.lift' o ho
-  det_of_isUpperTriangular
-
 /-- The value of `l.flenstedJensen 1` at `zᴴ` is the conjugate of its value at `z`. -/
 lemma conj_flenstedJensen_one (z : Matrix n n ℂ) :
     conj (l.flenstedJensen 1 z) = l.flenstedJensen 1 zᴴ := by
@@ -271,28 +265,17 @@ lemma flenstedJensen_shift_eq_conj (hl : l.HasGap h) {u : Matrix n n ℂ}
     (huX : ((1 - u) * X).IsAccretive) :
     l.flenstedJensen 1 ((1 - u) * X)ᴴ = conj (l.flenstedJensen 1 X) := by
   have h_det : (1 - u).det ≠ 0 ∧ X.det ≠ 0 := by simpa [det_mul] using huX.det_ne_zero
-  -- `1 - u` is block diagonal and triangular, with diagonal entries `1`.
   have hu_mem : 1 - u ∈ blockDiagAlg ε := mem_blockDiagAlg.2 fun i j hij ↦ by
     simp [one_apply_ne (show i ≠ j by rintro rfl; exact hij rfl), hu i j (by tauto)]
-  have hu_borel : IsBorelMatrix (-(-l)) (1 - u) := ⟨fun i j hij ↦ by
-    have h_lt : l j < l i := by simpa using hij
-    simp [one_apply_ne (show i ≠ j by rintro rfl; exact lt_irrefl _ h_lt),
-      hu i j fun h' ↦ lt_asymm h_lt h'.1], h_det.1⟩
-  -- Move the factor `1 - u` from the second argument to the first, where it acts by a character
-  -- with value `1`.
-  have h_move : l.flenstedJensen (1 - u) X = l.flenstedJensen 1 ((1 - u) * X) := by
-    have := flenstedJensen_eq_of_accretive hl (one_mem _) (by simpa using huX) hu_mem
-      (g := (1 - u) * X) (by simp_all)
-    simp_all
-  have h_char : l.flenstedJensen (1 - u) X = l.flenstedJensen 1 X := by
-    have h_minors (k : maxCompactU ε) :
-        weightMinors l.lowestKType ((1 - u) * (k : Matrix n n ℂ)) =
-          weightMinors l.lowestKType (k : Matrix n n ℂ) := by
-      rw [hl.isKDominant_lowestKType.weightMinors_oppBorel_mul hl.neg.injective
-        ((Matrix.isUnit_iff_isUnit_det _).1 k.val.val.isUnit).ne_zero hu_mem hu_borel]
-      simp [diagChar, show ∀ i, u i i = 0 from fun i ↦ hu i i (by simp)]
-    simp [flenstedJensen, h_minors]
-  rw [← conj_flenstedJensen_one, ← h_move, h_char]
+  have hu_borel : IsBorelMatrix l (1 - u) := ⟨fun i j hij ↦ by
+    simp [one_apply_ne (show i ≠ j by rintro rfl; exact lt_irrefl _ hij),
+      hu i j fun h' ↦ lt_asymm hij h'.1], h_det.1⟩
+  rw [← conj_flenstedJensen_one]
+  congr 1
+  -- The triangular factor has diagonal entries 1, so its character is trivial.
+  have h := flenstedJensen_triangular_mul_mul_triangular hl hu_mem hu_borel (b := 1)
+    (one_mem _) ⟨blockTriangular_one, by simp⟩ hX (by simpa using huX)
+  simpa [diagChar, show ∀ i, u i i = 0 from fun i ↦ hu i i (by simp)] using h
 
 /-- Let `l` have gap `h` and let `X = g - 1` have norm less than `1 / 1000`. There is a matrix `y`
 with `l.dsCoeff g = l.flenstedJensen 1 y` such that, for `k ∈ K = maxCompactU ε` and the diagonal
@@ -355,8 +338,8 @@ lemma exists_principalMinor_eq_exp (hl : l.HasGap h) (g : USign ε)
       principalMinor (y l) p = principalMinor (g : Matrix n n ℂ) p := by
     clear * - hp hl
     rw [principalMinor_mul, principalMinor_mul, principalMinor_eq_det,
-      det_eq_prod_diag_of_blockTriangular hl.injective, mul_comm, principalMinor_eq_det,
-      det_eq_prod_diag_of_blockTriangular hl.neg.injective] <;>
+      BlockTriangular.det_eq_prod_diag (hb := hl.injective), mul_comm, principalMinor_eq_det,
+      BlockTriangular.det_eq_prod_diag (hb := hl.neg.injective)] <;>
       simp [u, r, BlockTriangular, Matrix.one_apply] <;> grind
   refine ⟨y l, h_coeff, fun p _ hp κ ↦ ?_⟩
   -- Step 3: one minor. Notation: `P` projects to `p`, `Q = k P kᴴ`, and `A`, `B`, `C` are the
@@ -410,14 +393,15 @@ lemma exists_principalMinor_eq_exp (hl : l.HasGap h) (g : USign ε)
     linarith [mul_nonneg hX_nonneg hA_nonneg,
       mul_le_mul_of_nonneg_right hX_half (mul_nonneg hX_nonneg hA_nonneg)]
   -- The complementary minor of `g`.
-  let ⟨x, hx_eq, hx⟩ := exists_det_compress_eq_exp_logOneAdd (Y := -A) hP_compl hP_compl hX_half
-    (le_refl ‖X‖) (by simp) (by simp [A, mul_sub, sub_mul, mul_nonneg]) (norm_neg A).le (by simp)
+  obtain ⟨x, hx_eq, hx⟩ := exists_det_compress_eq_exp_logOneAdd (Y := -A) hP_compl hP_compl
+    hX_half (le_refl ‖X‖) (by simp) (by simp [A, mul_sub, sub_mul, mul_nonneg]) (norm_neg A).le
+    (by simp)
   -- The complementary minor of `y l`, which is that of `g`.
   have h_near_compl : ‖⁅1 - P, y l - 1⁆ - (B + C - A)‖ ≤ 4 * ‖X‖ * (4 * ‖A‖) := by
     rw [show ⁅1 - P, y l - 1⁆ - (B + C - A) = H by simp +zetaDelta only [lie_def]; noncomm_ring]
     linarith [mul_nonneg hX_nonneg hA_nonneg]
-  let ⟨z, hz_eq, hz⟩ := exists_det_compress_eq_exp_logOneAdd (Y := B + C - A) hP_compl hP_compl
-    hX_four (hy_near l) (by simp) h_near_compl
+  obtain ⟨z, hz_eq, hz⟩ := exists_det_compress_eq_exp_logOneAdd (Y := B + C - A) hP_compl
+    hP_compl hX_four (hy_near l) (by simp) h_near_compl
     (by linarith [norm_sub_le_of_le (norm_add_le_of_le hB_le hC_le) (le_refl ‖A‖)]) (by simp)
   -- The minor of `kᴴ (y l) k` on `p`, as `det (1 + Q (y l - 1))`.
   have h_comm : (⁅Q, P⁆ * (A - B - C)).trace = 0 := by
@@ -432,7 +416,7 @@ lemma exists_principalMinor_eq_exp (hl : l.HasGap h) (g : USign ε)
     have := norm_sub_le_of_le (norm_sub_le_of_le (norm_mul_le_of_le (hy_near l) hPQ)
       (norm_mul_le_of_le hPQ (hy_near l))) hH
     linarith [mul_nonneg hX_nonneg hA_nonneg, mul_nonneg hX_nonneg hPk_nonneg]
-  let ⟨t, ht_eq, ht⟩ := exists_det_compress_eq_exp_logOneAdd (P := Q) (Y := A - B - C)
+  obtain ⟨t, ht_eq, ht⟩ := exists_det_compress_eq_exp_logOneAdd (P := Q) (Y := A - B - C)
     (hP.map (Unitary.conjStarAlgAut ℂ _ ⟨k, hk, hk'⟩)) hP hX_four (hy_near l) h_comm h_near
     (by linarith [norm_sub_le_of_le (norm_sub_le_of_le (le_refl ‖A‖) hB_le) hC_le])
     (by linarith)

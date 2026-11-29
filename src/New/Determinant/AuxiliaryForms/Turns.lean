@@ -210,22 +210,34 @@ variable {S : EdgeTuple ϑ}
   (v' : Matrix T B (gridModulus ϑ).ResidueRing)
 
 omit [Fintype T] [DecidableEq T] in
+/-- Extracting `oldColumn` from `c.oldTuple S y v` recovers `v`. -/
 lemma oldColumn_oldTuple : c.oldColumn (c.oldTuple S y v) = v := by simp [oldColumn, oldTuple]
 
 omit [Fintype T] [DecidableEq T] in
+/-- Extracting `newRow` from `c.newTuple S x v'` recovers `v'`. -/
 lemma newRow_newTuple : c.newRow (c.newTuple S x v') = v' := by simp [newRow, newTuple]
 
 namespace IsTurn
 
+/-- For a turn `hc : c.IsTurn ϑ w`, the edge `(c.low, c.fst)` does not lie
+in `w`. -/
 lemma low_notMem (hc : c.IsTurn ϑ w) : (c.low, c.fst) ∉ w := by grind [→ hc.endpoints_notMem]
 
+/-- For a turn `hc : c.IsTurn ϑ w`, the edge `(c.lowExt, c.snd)` does not
+lie in `w`. -/
 lemma lowExt_notMem (hc : c.IsTurn ϑ w) : (c.lowExt, c.snd) ∉ w := by grind [→ hc.endpoints_notMem]
 
+/-- For a turn `hc : c.IsTurn ϑ w`, the edge `(c.fst, c.high)` does not lie
+in `w`. -/
 lemma high_notMem (hc : c.IsTurn ϑ w) : (c.fst, c.high) ∉ w := by grind [→ hc.endpoints_notMem]
 
+/-- For a turn `hc : c.IsTurn ϑ w`, the edge `(c.snd, c.highExt)` does not
+lie in `w`. -/
 lemma highExt_notMem (hc : c.IsTurn ϑ w) : (c.snd, c.highExt) ∉ w := by
   grind [→ hc.endpoints_notMem]
 
+/-- For a turn `hc : c.IsTurn ϑ w` and an edge `e ∈ w`, `c.oldTuple S y v e`
+equals `S e`. -/
 lemma oldTuple_apply_of_mem (hc : c.IsTurn ϑ w) {e : GridNode × GridNode} (he : e ∈ w) :
     c.oldTuple S y v e = S e := by
   simp [oldTuple, ne_of_mem_of_not_mem he hc.lowExt_notMem, ne_of_mem_of_not_mem he hc.low_notMem]

@@ -5,7 +5,7 @@ import Mathlib.Algebra.Order.Star.Real
 public import New.Spanning.RemainingTerms.BorderedDeterminant
 import Lib.Cohomology.Etale.Basic
 import Lib.General.Analysis.HolomorphicIntegrals
-import Lib.Shimura.ComplexTheta.AppellHumbertData
+import Lib.General.LinearAlgebra.PolarDecomposition
 
 /-!
 # The weight of Schur's test at one real place
@@ -113,6 +113,7 @@ frame to the negative space `y V₋`. Vectors shared by the two flags cancel in 
 (`New.RealPlace.IsNegativeBasis.volumeRatio_eq`). -/
 def volumeRatio (y : 𝔰.G₁) : ℝ := frameVolume (γ⁻¹ * y) / frameVolume y
 
+/-- The ratio `volumeRatio γ y` is positive. -/
 lemma volumeRatio_pos (y : 𝔰.G₁) : 0 < volumeRatio γ y :=
   div_pos (frameVolume_pos _) (frameVolume_pos _)
 
@@ -127,6 +128,7 @@ lemma volumeRatio_mul_left {u : 𝔰.G₁} (hu : u ∈ besselU0) (y : 𝔰.G₁)
     volumeRatio γ (u * y) = volumeRatio (u⁻¹ * γ) y := by
   rw [volumeRatio, volumeRatio, frameVolume_mul_left u hu, _root_.mul_inv_rev, inv_inv, mul_assoc]
 
+/-- For fixed `γ`, the ratio `volumeRatio γ` is measurable in `y`. -/
 @[fun_prop]
 lemma measurable_volumeRatio : Measurable (volumeRatio γ) := by fun_prop [volumeRatio]
 
@@ -164,6 +166,7 @@ def RealPlace.frameLeftInverse (y : 𝔰.G₁) : Matrix (Fin 𝔰.n) 𝔰.Bessel
   (((1 - 𝔰.J₁) * 𝔰.frameCols)ᴴ * y⁻¹.val.val * 𝔰.frameCols)⁻¹ *
     (((1 - 𝔰.J₁) * 𝔰.frameCols)ᴴ * y⁻¹.val.val)
 
+/-- `frameLeftInverse y` is a left inverse of `frameCols`. -/
 lemma RealPlace.frameLeftInverse_mul_frameCols (y : 𝔰.G₁) :
     frameLeftInverse y * 𝔰.frameCols = 1 := by
   simpa [frameLeftInverse, Matrix.mul_assoc] using
@@ -178,10 +181,8 @@ lemma RealPlace.volumeRatio_eq_norm_det (y : 𝔰.G₁) :
 /-- The form on the span of the frame is minus the squared modulus of the coefficient of `z`. -/
 lemma RealPlace.frameCols_J₁_gram :
     𝔰.frameColsᴴ * 𝔰.J₁ * 𝔰.frameCols = diagonal (Pi.single 𝔰.top (-1)) := by
-  ext a b
-  cases a using lastCases <;> cases b using lastCases <;>
-    simp [inclMatrix, splitGram, middleGram, Matrix.mul_apply, Matrix.one_apply, diagonal_apply,
-      (castSucc_lt_last _).ne']
+  rw [conjTranspose_inclMatrix_mul_mul_inclMatrix,
+    middleGram_submatrix_besselFrame, diagonal_single]
 
 /-- If the vector `frameCols x = γ frameCols x'` lies in the span of the frame `f` and in the span
 of `γ f`, then its products with the frame `γ f` are `(0, …, 0, -x' top)`. That is,
@@ -318,14 +319,17 @@ variable {γ : 𝔰.G₁} {i j : ℕ} (hi : i ≤ 𝔰.ϱ) {y : 𝔰.G₁}
 def RealPlace.subframeIndex : Fin (i + 1) → Fin (𝔰.ϱ + 1) :=
   lastCases 𝔰.top fun l ↦ (castLE hi l).castSucc
 
+/-- The subframe index of `l.castSucc` is the corresponding index `e_l` of the frame. -/
 @[simp]
 lemma RealPlace.subframeIndex_castSucc (l : Fin i) :
     subframeIndex hi l.castSucc = (castLE hi l).castSucc :=
   lastCases_castSucc l
 
+/-- The last index of the subframe is sent to the index `z` of the frame. -/
 @[simp]
 lemma RealPlace.subframeIndex_last : subframeIndex hi (last i) = 𝔰.top := lastCases_last
 
+/-- The map `subframeIndex hi` from subframe indices to frame indices is injective. -/
 lemma RealPlace.subframeIndex_injective : (subframeIndex hi).Injective := by
   intro l l' h
   cases l using lastCases <;> cases l' using lastCases <;> simp_all [Fin.ext_iff] <;> lia
@@ -460,6 +464,8 @@ structure RealPlace.IsTriangularBasis (y : 𝔰.G₁) (Z : 𝔰.FrameMatrix)
 
 end Subframe
 
+/-- If the columns of `y⁻¹ ω` lie in `V₋`, that is `J₁` acts on them as `-1`, then the
+`J₁`-Gram matrix of `ω` is minus the Euclidean Gram matrix of `y⁻¹ ω`. -/
 private lemma gram_eq_neg_mul_of_J₁_mul {m : Type}
     {y : 𝔰.G₁} {ω : Matrix 𝔰.BesselIndex m ℂ}
     (hω : 𝔰.J₁ * (y⁻¹.val.val * ω) = -(y⁻¹.val.val * ω)) :
@@ -492,18 +498,18 @@ lemma RealPlace.exists_isTriangularBasis {i : ℕ} {Z : 𝔰.FrameMatrix} (hi_le
   have h_left :
       (inclMatrix ℂ (subframeIndex hi_le))ᴴ * (𝔰.frameColsᴴ * 𝔰.J₁ * y.val.val) * W = 1 := by
     simp [← inclMatrix_mul_dualProducts hi_le hδ, ← h_products, W, Matrix.mul_assoc]
-  have h_inj : Function.Injective W.mulVec := HasLeftInv.injective_mulVec ⟨_, h_left⟩
-  obtain ⟨L, h_triangular, hL⟩ : ∃ L : Matrix (Fin (i + 1)) (Fin (i + 1)) ℂ,
-      (∀ a b : Fin (i + 1), a < b → L a b = 0) ∧ Lᴴ * (Wᴴ * W) * L = 1 :=
-    exists_lowerTriangular_conjTranspose_mul_mul_eq_one (PosDef.conjTranspose_mul_self W h_inj)
-  refine ⟨ω₀ * L, L,
-    { J₁_mul := ?_, gram_eq_neg_one := ?_, products_eq := ?_, triangular := h_triangular,
-      det_ne_zero := fun h_zero ↦ ?_ }⟩
+  -- Reverse the index order to obtain a lower triangular change of basis.
+  obtain ⟨L, h_triangular, hL⟩ :=
+    exists_orthonormal_mul (OrderDual.toDual : Fin (i + 1) → (Fin (i + 1))ᵒᵈ) ⟨_, h_left⟩
+  have hL_gram : L.valᴴ * (Wᴴ * W) * L.val = 1 := by
+    simpa only [conjTranspose_mul, Matrix.mul_assoc] using hL
+  refine ⟨ω₀ * L.val, L.val,
+    { J₁_mul := ?_, gram_eq_neg_one := ?_, products_eq := ?_,
+      triangular := fun _ _ h ↦ h_triangular h, det_ne_zero := (isUnits_det_units L).ne_zero }⟩
   · rw [← Matrix.mul_assoc y⁻¹.val.val, ← Matrix.mul_assoc, hW, Matrix.neg_mul]
-  · rw [← hL, ← Matrix.neg_mul, ← Matrix.mul_neg, ← h_gram]
+  · rw [← hL_gram, ← Matrix.neg_mul, ← Matrix.mul_neg, ← h_gram]
     simp only [conjTranspose_mul, Matrix.mul_assoc]
   · simp [← Matrix.mul_assoc, h_products]
-  · simpa [h_zero] using congrArg det hL
 
 section TriangularBasis
 

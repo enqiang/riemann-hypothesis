@@ -484,25 +484,6 @@ lemma GL.exists_weylGram_mul_eq_hookNumber_dual_smul
     _ = hookNumber κ' (rankAt n) • 1 := by
         rw [h_gram, h_fock, Matrix.mul_smul, Matrix.mul_one, Matrix.smul_mul, h_inv]
 
-/-- The hook number of the dual weight clears denominators. Let `κ'` be `κ` with its column counts
-reversed, `κ' τ h = κ τ (|n_τ| - h)` for `1 ≤ h < |n_τ|`, and let `f` be a Borel semi-invariant
-polynomial of weight `κ` over a commutative ring `R` (`f ∈ nablaFamily R n κ`). Then
-`hookNumber κ' (rankAt n) • f` equals `toPoly n κ ζ = Σ_i (Gζ)_i b_i` for some vector `ζ` of the
-Weyl module, where `ζ` has coordinates indexed by `WeylIndexFamily n κ`, `G` is the integer Gram
-matrix `weylGram`, `b_i` are the basis minor products `nablaBasis`, and the hook number is the Fock
-norm `F(∂)F(0)` of the product `F` of the leading principal `h×h` minors raised to `κ'_τ(h)`. -/
-lemma GL.exists_toPoly_eq_hookNumber_dual_smul {R : Type} [CommRing R]
-    (hκ : ∀ τ : Φ, ∀ h ∈ Ico 1 (rankAt n τ), κ' τ h = κ τ (rankAt n τ - h))
-    {f : MatrixPoly (Sigma n) R} (hf : f ∈ nablaFamily R n κ) :
-    ∃ ζ : WeylIndexFamily n κ → R, toPoly n κ ζ = hookNumber κ' (rankAt n) • f := by
-  -- With `G B = hookNumber • 1` for the Gram matrix `G` and `c` the coordinates of `f` in
-  -- `nablaBasis`, take `ζ = B *ᵥ c`.
-  obtain ⟨B, hB⟩ := exists_weylGram_mul_eq_hookNumber_dual_smul hκ
-  obtain ⟨c, rfl⟩ : f ∈ (nablaCombination κ).range := range_nablaCombination.ge hf
-  refine ⟨B.map (↑) *ᵥ c, ?_⟩
-  rw [← nablaCombination_weylGramOver_mulVec, mulVec_mulVec, ← map_mul_intCast, hB]
-  simp [Matrix.map_intCast, ← C_mul']
-
 end Duality
 
 /-!
@@ -516,6 +497,19 @@ products and the duality matrix of `New.exists_isDualIsometry`. Here `WeylIndex 
 section MixedCartan
 
 open Finset Matrix Kronecker Fintype «GL»
+
+/-- The exponent of the determinant that goes with the column numbers `New.mixedWeight n kp km`: at
+`τ` it is −∑_{1 ≤ i < |n|} km_τ(i). It is irreducible, so that a power of a determinant with this
+exponent (as in `New.weylRep`) is compared without evaluating the sum. -/
+@[irreducible] def mixedDetExp {Φ : Type _} (n : Type _) [Fintype n] (km : Φ → ℕ → ℕ) (τ : Φ) : ℤ :=
+  -((∑ i ∈ Ico 1 (card n), km τ i : ℕ) : ℤ)
+
+/-- Without columns in `km`, the exponent `mixedDetExp n km` vanishes. -/
+@[simp]
+lemma mixedDetExp_zero {Φ : Type _} (n : Type _) [Fintype n] :
+    mixedDetExp n (0 : Φ → ℕ → ℕ) = 0 := by
+  funext τ
+  simp [mixedDetExp]
 
 variable {Φ : Type _} (n : Type _) [Fintype Φ] [DecidableEq Φ] [Fintype n] [DecidableEq n]
   (kp km l : Φ → ℕ → ℕ)
@@ -555,12 +549,12 @@ structure GL.MixedCartanEmbedding where
         (vecMulVec (weylEvalAt n R km fun i : Fin (Fintype.card n) ↦ (i.rev : ℕ))
           (weylEvalAt n R kp Fin.val)).vec
   /-- Over a field of characteristic zero, `M` intertwines the Schur matrix of `g` for `l`, twisted
-  by ∏_τ det(g_τ)^(-∑_{1 ≤ i < |n|} km τ i), with S_kp(g) ⊗ S_km(g⁻ᵀ). This identity of matrices is
-  stated after applying both sides to an arbitrary vector `v`. -/
+  by ∏_τ det(g_τ)^(-∑_{1 ≤ i < |n|} km τ i) (the exponent is `New.mixedDetExp`), with
+  S_kp(g) ⊗ S_km(g⁻ᵀ). This identity of matrices is stated after applying both sides to an
+  arbitrary vector `v`. -/
   intertwines {R : Type} [Field R] [CharZero R] (g : Φ → GL n R)
     (v : WeylIndexFamily (fun _ : Φ ↦ n) l → R) :
-      matrix.map ((↑) : ℤ → R) *ᵥ
-          weylRep l (fun τ : Φ ↦ -((∑ i ∈ Ico 1 (Fintype.card n), km τ i : ℕ) : ℤ)) g *ᵥ v =
+      matrix.map ((↑) : ℤ → R) *ᵥ weylRep l (mixedDetExp n km) g *ᵥ v =
         schur kp (fun τ : Φ ↦ (g τ : Matrix n n R)) ⊗ₖ schur km (fun τ : Φ ↦ (g τ)⁻¹.valᵀ) *ᵥ
           matrix.map ((↑) : ℤ → R) *ᵥ v
 
@@ -616,7 +610,7 @@ lemma nonempty_mixedCartanEmbedding :
               (J.map (Int.cast : ℤ → R) * schur kc fun τ : Φ ↦ (g τ).val) := by
           simpa [weylRep] using hJ.equivariant g
         rw [hK_map R]
-        simp [hJ_law, K, weylRep, ← (_ ⊗ₖ _).mul_assoc, ← mul_kronecker_mul,
+        simp [hJ_law, K, weylRep, mixedDetExp, ← (_ ⊗ₖ _).mul_assoc, ← mul_kronecker_mul,
           ← comulMatrix_equivariant, kronecker_smul, Matrix.mul_assoc] }
 
 /-- A chosen embedding with the properties `New.GL.MixedCartanEmbedding`, from the lattice of the
@@ -817,7 +811,7 @@ lemma mixedCartan_mulVec_cartanProduct {Φ n N m : Type} [Fintype Φ] [Decidable
   let g (τ : Φ) : GL n K := (h_unit τ).unit
   -- The tensor is the image under `mixedCartan` of the translate by `g` of the evaluation vector.
   have h_range : T y η = (mixedCartan n kp km).matrix.map (↑) *ᵥ
-      weylRep (mixedWeight n kp km) (fun τ : Φ ↦ -∑ i ∈ Ico 1 (card n), km τ i) g *ᵥ
+      weylRep (mixedWeight n kp km) (mixedDetExp n km) g *ᵥ
         weylEval (fun _ : Φ ↦ n) (mixedWeight n kp km)
           (permArray fun (_ : Φ) (a : n) ↦ (equivFin n a).val) := by
     rw [MixedCartanEmbedding.intertwines, MixedCartanEmbedding.top]
@@ -863,12 +857,12 @@ of `g` and of the `m`-columns of `g⁻ᵀ` first act on `y` and `η`. -/
 lemma weylRep_mulVec_cartanProduct (hkp : HasColumnsBelow n N kp) (hkm : HasColumnsBelow n m km)
     (ε : N ⊕ m ≃ n) {K : Type} [Field K] [CharZero K] (y : WeylIndex N kp → K)
     (η : WeylIndex m km → K) (g : Φ → GL n K) :
-    weylRep (mixedWeight n kp km) (fun τ : Φ ↦ -∑ i ∈ Ico 1 (Fintype.card n), km τ i)
-        g *ᵥ cartanProduct ε 1 y η = cartanProduct ε g y η := by
+    weylRep (mixedWeight n kp km) (mixedDetExp n km) g *ᵥ cartanProduct ε 1 y η =
+      cartanProduct ε g y η := by
   -- `MixedCartanEmbedding.intertwines` moves `g` across `mixedCartan`, and
   -- `mixedCartan_mulVec_cartanProduct` computes the vector it then acts on.
   have h_image : (mixedCartan n kp km).matrix.map (↑) *ᵥ weylRep (mixedWeight n kp km)
-      (fun τ : Φ ↦ -∑ i ∈ Ico 1 (card n), km τ i) g *ᵥ cartanProduct ε 1 y η =
+      (mixedDetExp n km) g *ᵥ cartanProduct ε 1 y η =
         (vecMulVec (schur kp (fun τ : Φ ↦ (g τ).val.submatrix id (ε ∘ inl)) *ᵥ y)
           (schur km (fun τ : Φ ↦ (g τ)⁻¹.valᵀ.submatrix id (ε ∘ inr)) *ᵥ η))ᵀ.vec := by
     calc _ = schur kp (fun τ : Φ ↦ (g τ).val) ⊗ₖ schur km (fun τ : Φ ↦ (g τ)⁻¹.valᵀ) *ᵥ
@@ -910,14 +904,12 @@ lemma weylNormSq_cartanProduct (hkp : HasColumnsBelow n N kp) (hkm : HasColumnsB
   have h_norm {k : Type} [Fintype k] [DecidableEq k] {κ : Φ → ℕ → ℕ} (hκ : HasColumnsBelow n k κ)
       {f : k → n} (hf : f.Injective) (v : WeylIndex k κ → ℂ) :
       weylNormSq (schur κ (fun _ : Φ ↦ inclMatrix ℂ f) *ᵥ v) = weylNormSq v := by
-    have h_incl : (inclMatrix ℂ f)ᴴ * inclMatrix ℂ f = 1 := by
-      ext i j
-      simp [inclMatrix, Matrix.mul_apply, Matrix.one_apply, hf.eq_iff, eq_comm]
+    have h_incl : (inclMatrix ℂ f)ᴴ * inclMatrix ℂ f = 1 := inclMatrix_gram_eq_one hf
     simp [weylNormSq, star_mulVec_dotProduct, schur_conjTranspose_weylGram_schur hκ.fitsRanks,
       hκ.schurDetExp_eq_zero, h_incl, schur_one]
   calc weylNormSq c
-      = (star c ⬝ᵥ (Mᴴ * G * M) *ᵥ c).re := by rw [weylNormSq, h_gram]
-    _ = (star (M *ᵥ c) ⬝ᵥ G *ᵥ M *ᵥ c).re := by
+      = (star (M *ᵥ c) ⬝ᵥ G *ᵥ M *ᵥ c).re := by
+        rw [weylNormSq, h_gram]
         simp only [star_mulVec_dotProduct, mulVec_mulVec, Matrix.mul_assoc]
     _ = (star (vecMulVec a b)ᵀ.vec ⬝ᵥ G *ᵥ (vecMulVec a b)ᵀ.vec).re := by
         rw [mixedCartan_mulVec_cartanProduct hkp hkm]

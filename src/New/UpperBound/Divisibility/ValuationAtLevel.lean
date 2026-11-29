@@ -386,10 +386,6 @@ lemma norm_gluedFactor_le {i : ℕ} (hi : i ≤ D.ϱ) :
     _ ≤ (D.N : ℝ) ^ (2 * D.f * D.b) := by
       rw [mul_right_comm, rpow_mul_natCast (Nat.cast_nonneg _), prod_const, card_univ]
 
-attribute [local irreducible] IsDedekindDomain.HeightOneSpectrum.adicCompletionIntegers
-
--- Keeps definitional checks from unfolding the finite sums.
-seal Finset.univ in
 open scoped Classical in
 /-- Let `D.liftKernel ϑ j` be the theta kernel from `X_j` to `X_{j+1}` for the tame character `ϑ`,
 and let `v j` be in the finite part of the Weil representation of `Hom (X_j, X_{j+1})`. Let `π` be
@@ -422,7 +418,12 @@ lemma liftInPairs_gluedDoubleLiftDatum (v : ∀ j : ℕ, (D.homX j).finitePart) 
         D.liftCharAtN ϑ (2 * i + 1) (D.n (2 * i + 1))
           (diagN (N := D.N) (D.InitIndex (2 * i)) D.piNPlaces) •
           ρ (D.diagPointN (2 * i + 1))⁻¹ (D.liftAtN ϑ (2 * i) (v (2 * i)) (liftFn f) φ) := by
-    simpa [ρ, liftAtN_apply] using D.lift_schrodingerOpAt_comp ϑ _ _ f (diagN (N := D.N) _ D.piNPlaces) 1 φ
+    have h := D.lift_schrodingerOpAt_comp ϑ (2 * i) (v (2 * i)) f
+      (diagN (N := D.N) _ D.piNPlaces) 1 φ
+    simp only [inv_one, Units.val_one, Matrix.one_mul, map_one, div_one, one_apply_eq_self] at h
+    -- Rewriting with `h` matches its two sides argument by argument; `exact h` would compare the
+    -- two scalar multiples of forms through their values.
+    rw [h, liftAtN_apply, ρ.inv_self_apply]
   let k₂ : GL (D.X (2 * i + 1 + 1)) (LocProd D.nonInducedPlaces) :=
     diagN (N := D.N) (D.InitIndex (2 * i + 1 + 1)) (D.nonInducedPlaces \ D.piNPlaces)
   have h_second
@@ -435,13 +436,14 @@ lemma liftInPairs_gluedDoubleLiftDatum (v : ∀ j : ℕ, (D.homX j).finitePart) 
             (D.liftAtN ϑ (2 * i + 1) (v (2 * i + 1))
               (liftFn f) (ρ (D.diagPointN (2 * i + 1)) ψ)) := by
     -- The matrix `diagN` for all of `Σ_N` is the one moved here times the one of `δ_{2i+2}`.
-    simpa only [ρ, conjEmbedGL, MulEquiv.toMonoidHom_eq_coe, MonoidHom.coe_comp,
+    have h := D.lift_schrodingerOpAt_comp ϑ (2 * i + 1) (v (2 * i + 1)) f 1 k₂⁻¹ ψ
+    simp only [ρ, conjEmbedGL, MulEquiv.toMonoidHom_eq_coe, MonoidHom.coe_comp,
       MonoidHom.coe_ofClass, Function.comp_apply, map_inv,
       diagN_eq_sdiff_mul (N := D.N) (P := D.nonInducedPlaces) D.piNPlaces, map_mul,
       mul_inv_rev, MulAut.conj_apply, mul_inv_cancel_left, liftAtN_apply,
       Representation.inv_self_apply, mul_apply_eq_comp, inv_inv, Units.val_one, Matrix.mul_one,
-      map_one, div_inv_eq_mul, one_mul, inv_one, one_apply_eq_self, k₂]
-      using D.lift_schrodingerOpAt_comp ϑ (2 * i + 1) (v (2 * i + 1)) f 1 k₂⁻¹ ψ
+      map_one, div_inv_eq_mul, one_mul, inv_one, one_apply_eq_self, k₂] at h ⊢
+    rw [h]
   -- The glued datum is a sum over `y` of tensors of the two kinds of data treated above.
   refine LinearMap.ext fun φ ↦ ?_
   rw [gluedDoubleLiftDatum,
@@ -454,8 +456,6 @@ lemma liftInPairs_gluedDoubleLiftDatum (v : ∀ j : ℕ, (D.homX j).finitePart) 
   simp only [ρ.self_inv_apply, smul_smul, Units.smul_def, map_smul, gluedFactor,
     Units.val_mul, MonoidHom.coe_comp, Function.comp_apply, map_inv, k₂]
 
--- Keeps definitional checks from unfolding the finite sums.
-seal Finset.univ in
 /-- **All lifts become direct.** Let `m = 2 (ϱ + 1)` be the number of lifts, `f` the number of
 infinite places of `E` and `b` the weight of the data `D`. There is a scalar `c` with
 `‖ιₚ c‖ ≤ N ^ (m f b)` such that the following holds for all finite data `v j` of
@@ -489,10 +489,11 @@ lemma doubleLiftChain_gluedDoubleLiftDatum_eq_smul_chain : ∃ c : ℂ,
     grw [h_gluedFactor_le _ (by assumption), IsUltrametricDist.norm_natCast_le_one,
       h_upCommutationFactor_le]
     simp [h_exp, ← rpow_mul_natCast]
-  · rw [doubleLiftChain, funext (D.liftInPairs_gluedDoubleLiftDatum ϑ v)]
+  · simp only [doubleLiftChain, D.liftInPairs_gluedDoubleLiftDatum ϑ v]
+    rw [compUpTo_gluedLift_eq_smul D.formRepAtN (fun j ↦ D.liftLaw_liftAtN ϑ j (v j))
+      (D.mem_ramified_of_mem_ramifiedSourceForms h_ram) (D.ϱ + 1)]
     -- The direct lifts are the lifts `D.liftAtN ϑ j (v j) directDatum` by definition.
-    exact compUpTo_gluedLift_eq_smul D.formRepAtN (fun j ↦ D.liftLaw_liftAtN ϑ j (v j))
-      (D.mem_ramified_of_mem_ramifiedSourceForms h_ram) (D.ϱ + 1)
+    rfl
 
 end ChainAtLevel
 
@@ -559,8 +560,6 @@ lemma schrodingerOpAtN_directDatum_mem_raises (ϑ : D.TameChar) (x : D.Translati
     Kernel.omega_mem_raises_iff]
   exact D.schrodingerOpAt_directDatum_mem_raises ϑ x hj
 
--- Keeps definitional checks from unfolding the finite sums.
-seal Finset.univ in
 /-- **The prime `N`, valuation.** Let `m` be the number of lifts, `f` the number of infinite places
 of `E`, `b` the weight and `M` the principal level of the data `D`. Let `ϑ` be a twist, a character
 of `U(1)` of weight `0` whose tame part is non-trivial exactly on the finite set `ϑ.Q` of places,
@@ -588,8 +587,9 @@ lemma gaugeLe_compositeLift_at_N {ϑ : D.Twist} {Ψ : D.Translations →₀ ℂ}
       chainOfTensor ϑ φ (D.gluedVacuum x) =
         c • chain (D.liftKernel ϑ) (direct x) (2 * (D.ϱ + 1)) ψ := by
     rw [← h_chain (D.translateDatum x) φ hφ_ramified,
-      funext (D.vacuumProjFinPart_translateDatum ϑ (hΨ.mem_admissibleTranslations hx))]
-    exact TensorChain.lift_pure ..
+      funext (D.vacuumProjFinPart_translateDatum ϑ (hΨ.mem_admissibleTranslations hx)),
+      gluedVacuum, TensorChain.lift_pure]
+    dsimp only [doubleLiftChain]
   have h_sum : chainOfTensor ϑ φ (gluedTensor Ψ) =
       c • chainCombination ϑ Ψ direct (2 * (D.ϱ + 1)) ψ := by
     simp +contextual only [gluedTensor, Finsupp.sum, map_sum, map_smul, LinearMap.sum_apply,
@@ -605,11 +605,12 @@ lemma gaugeLe_compositeLift_at_N {ϑ : D.Twist} {Ψ : D.Translations →₀ ℂ}
       (fun j ↦ D.schrodingerOpAtN ϑ j directDatum)
       (fun j _ _ a b hb ↦ D.omega_schrodingerOpAtN_directDatum ϑ j _ a ⟨b, hb⟩) D.diagPointN
       (fun x _ _ hj ↦ D.schrodingerOpAtN_directDatum_mem_raises ϑ x hj) h_integral
-  -- A bound at `D.diagPointN D.m` gives the same bound for the restriction at `1`: the change of
-  -- lattice cancels the normalising division in the restriction map.
+  -- A bound at `D.diagPointN D.m`, which is `D.diagPoint D.m D.piNPlaces` as the `calc` writes it,
+  -- gives the same bound for the restriction at `1`: the change of lattice cancels the normalising
+  -- division in the restriction map.
   rw [h_compositeLift_eq]
   refine GaugeLe.restrictToY_of_diag D (D.map_adeleExtension_diagPoint _ _) fun g ↦ ?_
-  calc _ = ‖ιₚ c‖ * weylGauge _ (D.lastEntry D.m) (g * D.diagPointN D.m)
+  calc _ = ‖ιₚ c‖ * weylGauge _ (D.lastEntry D.m) (g * D.diagPoint D.m D.piNPlaces)
           ((chainCombination ϑ Ψ direct D.m ψ).val g) := weylGauge_smul ..
     _ ≤ D.N ^ (D.m * D.f * D.b) * D.N ^ ∑ _ ∈ Finset.range D.m, D.f * D.b := by
       grw [h_direct g, hc]

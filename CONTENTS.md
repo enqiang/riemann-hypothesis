@@ -17,7 +17,7 @@ The heads of these files give an overview of a theory: `Lib/ClassField/Global/Ar
 **Lattices, colength and heights**
 
 - `New/Reduction/Lattices/Colength` (147): Colength of modules, and endomorphisms surjective up to a bounded colength
-- `New/Reduction/Lattices/Heights` (128): The height of a family over all places: products, monotonicity and the product formula
+- `New/Reduction/Lattices/Heights` (108): Height bounds for families over pairs
 - `New/Reduction/Lattices/TwistedLattice` (291): Twisted lattices
 
 **The data**
@@ -148,7 +148,6 @@ The heads of these files give an overview of a theory: `Lib/ClassField/Global/Ar
 - `New/UpperBound/ElementaryDivisors/Depth` (502): Few forms have only deep translates
 - `New/UpperBound/ElementaryDivisors/FrobeniusFactors` (516): The substitution by Frobenius powers of generic matrices; weight and defect
 - `New/UpperBound/ElementaryDivisors/AveragingMap` (365): Averaging: removing the terms of large defect in all Levi translates at once
-- `New/UpperBound/ElementaryDivisors/PieriCone` (379): The Pieri cone, the step map and the slab: interlacing and volume of the cone
 - `New/UpperBound/ElementaryDivisors/DefectCount` (635): The dimension of the forms of bounded defect
 - `New/UpperBound/ElementaryDivisors/ElementaryDivisorTheorem` (818): Elementary divisors of the edge Hecke operator
 
@@ -295,7 +294,7 @@ The heads of these files give an overview of a theory: `Lib/ClassField/Global/Ar
 **The norm of a chain of lifts**
 
 - `New/Determinant/Chain/SquareLaw` (310): The finite square law for theta lifts: special data, matched functions and Fourier form
-- `New/Determinant/Chain/TriangleNorms` (301): Orders of block triangular groups and Gram forms of chains in triangles
+- `New/Determinant/Chain/TriangleNorms` (301): Orders of block triangular groups and commutation along chains
 - `New/Determinant/Chain/Moduli` (266): Ratios of Hecke values and heights of functions of the twist
 - `New/Determinant/Chain/TriangleLifts` (387): Theta lifts as a triangle of arrows: spaces, lifts, descents and the first lift
 - `New/Determinant/Chain/ChainNorms` (523): Norms along the chain of theta lifts and injectivity of ι_ϑ
@@ -855,6 +854,7 @@ The heads of these files give an overview of a theory: `Lib/ClassField/Global/Ar
 - `Lib/General/Algebra/LongExactSequences` (328): Long exact sequences, four and five lemmas, and Ext with disjoint unions and products
 - `Lib/General/Algebra/MultivariatePolynomials` (286): Multivariate polynomials: cost of vanishing, homogenization, Nullstellensatz, Hensel
 - `Lib/General/Algebra/ResidueSums` (58): Sums of residues at simple real poles
+- `Lib/General/Algebra/ComplexEmbeddings` (64): Extending embeddings of countable rings into ℂ
 - `Lib/General/Algebra/CohomologyBaseChange` (158): Flat base change in functor cohomology, and the base change adjunction for algebras
 - `Lib/General/Algebra/IntegralPowerSeries` (169): Integral power series over ℂ_p: jets, the chain rule and the exponential
 - `Lib/General/Algebra/PerfectAlgebras` (350): Perfect algebras, étale algebras over perfect rings, and constant Laurent polynomials
@@ -863,6 +863,7 @@ The heads of these files give an overview of a theory: `Lib/ClassField/Global/Ar
 - `Lib/General/Algebra/SeriesBounds` (271): Integrality of exponentials, logarithms and roots of power series
 - `Lib/General/Algebra/SharpMinors` (181): Maximal minors and lengths
 - `Lib/General/Algebra/LevelModulus` (229): Level moduli, residue data as Schwartz–Bruhat functions, and descent in positive degree
+- `Lib/General/Algebra/ValuativeIntegrality` (18): The valuative criterion for integrality
 
 **Analysis**: Real and complex analysis
 
@@ -882,7 +883,7 @@ The heads of these files give an overview of a theory: `Lib/ClassField/Global/Ar
 - `Lib/General/Geometry/EtaleCharts` (632): Functors of points on algebras: open subfunctors, étale charts, atlases, charted schemes
 - `Lib/General/Geometry/PointsOfProperSchemes` (342): Functors of points of proper schemes: closed loci, atlases and descent of relations
 - `Lib/General/Geometry/SerreTheorem` (248): Absolute Frobenius, Serre's theorem on sections of powers, and projective embeddings
-- `Lib/General/Geometry/GaloisCovers` (530): Complex points over countable rings, Zariski generic members and Galois coverings
+- `Lib/General/Geometry/GaloisCovers` (494): Complex points over countable rings, Zariski generic members and Galois coverings
 - `Lib/General/Geometry/SmoothnessCriterion` (337): Smoothness near an arc from an immersive generic family and a bound on the tangent space
 
 **Groups**: Matrix groups, characters and group algebras
@@ -1074,7 +1075,7 @@ The heads of these files give an overview of a theory: `Lib/ClassField/Global/Ar
 
 - `Lib/Shimura/IntegralModel/PELDataExistence` (334): Existence of PEL data at levels good at all safe places, with the form ξ and a Lagrangian
 - `Lib/Shimura/IntegralModel/UniversalFamily` (680): The universal family: models along arcs, rigid fibres and points of linear data
-- `Lib/Shimura/IntegralModel/BallImmersion` (319): Balls immerse; holomorphy, arcs and complex points of the covers
+- `Lib/Shimura/IntegralModel/BallImmersion` (324): Balls immerse; holomorphy, arcs and complex points of the covers
 - `Lib/Shimura/IntegralModel/TowerExistence` (321): Existence of the model: the tower of Kuga–Sato covers with its congruence relation
 
 **ThetaModuli**: Moduli of abelian schemes embedded by theta coordinates

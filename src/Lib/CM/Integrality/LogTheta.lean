@@ -2,6 +2,7 @@ module
 
 public import Mathlib.RingTheory.PowerSeries.Log
 import TauCeti.RingTheory.MvPowerSeries.Derivative
+import TauCeti.RingTheory.MvPowerSeries.Rescale
 import TauCeti.RingTheory.PowerSeries.Log
 import TauCeti.RingTheory.PowerSeries.Rescale
 public import Lib.General.NumberTheory.PadicLimitsValuation
@@ -9,7 +10,6 @@ public import Lib.CM.FormalGroup.IntegralParameter
 import Lib.CM.Integrality.IsogenyIntegrality
 import Lib.General.Algebra.SeriesBounds
 import Lib.General.NumberTheory.SUnitsAndClassNumber
-import Lib.Shimura.Uniformisation.HolomorphicFamilies
 
 /-!
 # The logarithm of the theta function of a CM lattice and the integral group law
@@ -66,8 +66,8 @@ open PowerSeries WithPiTopology ComplexConjugate
 namespace New
 
 /-- The series `f(a z)` depends continuously on `a`, coefficient by coefficient. -/
-lemma continuous_rescale {p : ℕ} [Fact p.Prime] (f : ℂ_[p]⟦X⟧) :
-    Continuous fun a : ℂ_[p] ↦ rescale a f := by
+lemma continuous_rescale {R : Type*} [CommRing R] [TopologicalSpace R] [IsTopologicalRing R]
+    (f : R⟦X⟧) : Continuous fun a : R ↦ rescale a f := by
   refine continuous_iff_continuousAt.2 fun a ↦ (tendsto_iff_coeff_tendsto _ _ _ _).2 fun n ↦ ?_
   simp only [coeff_rescale]
   exact ((continuous_pow n).mul continuous_const).tendsto a
@@ -92,7 +92,7 @@ lemma IsSeriesGenerator.isClosed {p : ℕ} [Fact p.Prime] {B : Subring ℂ_[p]�
 
 /-- If `T(0) = 0`, then the coefficient of `X²` in `f(T)` is `f₁ T₂ + f₂ T₁²`, where `f_n` and
 `T_n` are the coefficients of `X ^ n` in `f` and `T`. -/
-lemma coeff_two_subst {p : ℕ} [Fact p.Prime] {T f : ℂ_[p]⟦X⟧} (hT₀ : constantCoeff T = 0) :
+lemma coeff_two_subst {R : Type*} [CommRing R] {T f : R⟦X⟧} (hT₀ : constantCoeff T = 0) :
     coeff 2 (f.subst T) = coeff 1 f * coeff 2 T + coeff 2 f * coeff 1 T ^ 2 := by
   rw [coeff_subst_eq_sum_range f hT₀]
   simp [Finset.sum_range_succ, coeff_one, sq, coeff_mul, Finset.Nat.antidiagonal_succ, hT₀]
@@ -153,12 +153,15 @@ variable {p : ℕ} [Fact p.Prime] [PadicPlace p]
 `θ`, read in `ℂ_p`. -/
 noncomputable def negLogTheta : ℂ_[p]⟦X⟧ := -logOf (taylorVia ιₚ C.θ)
 
+/-- The constant coefficient of the Taylor expansion of the theta series `C.θ` is 1. -/
 lemma constantCoeff_taylorVia_theta : constantCoeff (taylorVia ιₚ C.θ) = 1 := by
   rw [constantCoeff_taylorVia, C.theta_zero, map_one]
 
+/-- The constant coefficient of the Taylor expansion of `translatedX` is zero. -/
 lemma constantCoeff_taylorVia_translatedX : constantCoeff (taylorVia ιₚ C.translatedX) = 0 := by
   rw [constantCoeff_taylorVia, translatedX, zero_add, sub_self, map_zero]
 
+/-- The constant coefficient of the negative log-theta series is zero. -/
 lemma constantCoeff_negLogTheta : constantCoeff C.negLogTheta = 0 := by
   rw [negLogTheta, map_neg, constantCoeff_logOf C.constantCoeff_taylorVia_theta, neg_zero]
 
@@ -434,12 +437,13 @@ lemma pderiv_subst_linearSeries (c : X → R) (g : PowerSeries R) (x : X) :
 /-- Scaling the variables of `g(c z)` scales the coefficients of the linear form. -/
 lemma rescale_subst_linearSeries_eq_mul (a c : X → R) (g : PowerSeries R) :
     rescale a (g.subst (linearSeries c)) = g.subst (linearSeries (a * c)) := by
-  have ha : HasSubst (a • (MvPowerSeries.X : X → MvPowerSeries X R)) := .smul_X a
-  have h_linear : (linearSeries c).subst (a • MvPowerSeries.X) = linearSeries (a * c) := by
-    simp only [linearSeries, ← coe_substAlgHom ha, map_sum, map_smul, substAlgHom_X,
-      Pi.smul_apply', Pi.mul_apply, smul_smul, mul_comm]
-  rw [rescale_eq_subst, PowerSeries.subst_def,
-    subst_comp_subst_apply (hasSubst_linearSeries c).const ha, h_linear, PowerSeries.subst_def]
+  have h_linear : rescale a (linearSeries c) = linearSeries (a * c) := by
+    simp only [linearSeries, ← rescaleAlgHom_apply, map_sum, map_smul, rescaleAlgHom_X,
+      ← smul_eq_C_mul, smul_smul, Pi.mul_apply]
+    exact Finset.sum_congr rfl fun x _ ↦ by rw [mul_comm (c x) (a x)]
+  rw [PowerSeries.subst_def, MvPowerSeries.rescale_subst a (hasSubst_linearSeries c).const,
+    PowerSeries.subst_def]
+  simp [h_linear]
 
 end LinearForms
 

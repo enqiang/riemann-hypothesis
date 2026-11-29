@@ -2,11 +2,10 @@ module
 
 public import Mathlib.LinearAlgebra.FreeModule.IdealQuotient -- shake: keep (needed public by an exposed definition)
 import Mathlib.Topology.Algebra.Group.Units
+import Lib.General.Measure.HaarNormalisation
 public import Mathlib.Topology.Algebra.Star.Unitary -- shake: keep (needed public by an exposed definition)
 public import Lib.Weil.MixedModel.NamedData
-public import Lib.Adelic.Hecke.ClassSums
 public import Lib.Adelic.Unitary.GramMatrix
-public import Lib.DiscreteSeries.Theta.FockDualPair
 public import Lib.Weil.DualPair.Kronecker
 public import Lib.Adelic.Adeles.LocalFactors -- shake: keep (needed public by an exposed definition)
 
@@ -155,6 +154,13 @@ def Space.hom : Space E (n' × n) (homSigns s s') where
     simp [gram_point, map_J_inv, map_kronecker, conjTranspose_nonsing_inv, conjTranspose_kronecker,
       conjTranspose_transpose_eq_transpose_conjTranspose, transpose_map, ← mul_kronecker_mul,
       ← transpose_mul]
+
+instance {E : Type} [Field E] [CMType E] {n n' : Type} [Fintype n] [DecidableEq n] [Fintype n']
+    [DecidableEq n'] : ((stdSpace E n).hom (stdSpace E n')).IsStd where
+  signs_eq_one := rfl
+  point_eq_one := by
+    ext1
+    simp [Space.hom]
 
 /-! ### Characters, the action of the pair and the theta kernel -/
 

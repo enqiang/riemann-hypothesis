@@ -154,17 +154,23 @@ end Adjoint
 
 namespace IsPosition
 
+/-- In a position, the adjoint `i₀†` of the isometry `i₀` satisfies `i₀† i₀ = 1`. -/
 lemma formAdjoint_mul_self (hP : IsPosition ε η d v i₀) : formAdjoint ε η i₀ * i₀ = 1 := by
   simpa [formAdjoint, Matrix.mul_assoc, signMatrix_mul_self] using
     congrArg (signMatrix η * ·) hP.isometry
 
+/-- In a position, the adjoint `i₀†` of `i₀` kills the columns of `v`: `i₀† v = 0`. -/
 lemma formAdjoint_mul_vec (hP : IsPosition ε η d v i₀) : formAdjoint ε η i₀ * v = 0 := by
   simpa [formAdjoint, Matrix.mul_assoc] using congrArg (signMatrix η * ·) hP.orthogonal
 
+/-- In a position, the columns of `v` are orthogonal to the image of `i₀` for the form `ε`:
+`vᴴ * signMatrix ε * i₀ = 0`. -/
 lemma vec_orthogonal (hP : IsPosition ε η d v i₀) : vᴴ * signMatrix ε * i₀ = 0 := by
   simpa [IsHermitianInvolution.isHermitian.eq, Matrix.mul_assoc] using
     congrArg conjTranspose hP.orthogonal
 
+/-- In a position, the first `d` columns `initCols v` of `v` are orthogonal to the image of `i₀`
+for the form `ε`. -/
 lemma initCols_orthogonal (hP : IsPosition ε η d v i₀) : (initCols v)ᴴ * signMatrix ε * i₀ = 0 :=
   show (vᴴ * signMatrix ε * i₀).submatrix Fin.castSucc id = 0 by simp [hP.vec_orthogonal]
 
@@ -220,12 +226,10 @@ lemma exists_eq_of_orthogonal (hP : IsPosition ε η d v i₀) {p : Type} {M : M
     (hM : (initCols v)ᴴ * signMatrix ε * M = 0) :
     ∃ T : Matrix (m ⊕ Fin (d + 1)) p ℂ, M = fromCols i₀ v * T := by
   -- The span of the columns lies in the kernel of the pairing with `A`, and the dimensions agree.
-  obtain ⟨W, hW⟩ := hP.hasLeftInv
   obtain ⟨Z, -, hZ⟩ := hP.exists_mul_eq_zero_and_mul_initCols_eq_one
   set combination := (fromCols i₀ v).mulVecLin
   set pairing := ((initCols v)ᴴ * signMatrix ε).mulVecLin
-  have h_inj : Function.Injective combination := Function.LeftInverse.injective (g := W.mulVec)
-    fun x ↦ by rw [mulVecLin_apply, mulVec_mulVec, hW, one_mulVec]
+  have h_inj : Function.Injective combination := hP.hasLeftInv.injective_mulVec
   have h_surj : Function.Surjective pairing :=
     Function.RightInverse.surjective (g := (signMatrix ε * Zᴴ).mulVec) fun x ↦ by
       rw [mulVecLin_apply, mulVec_mulVec, Matrix.mul_assoc, ← Matrix.mul_assoc (signMatrix ε),

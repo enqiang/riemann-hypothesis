@@ -65,6 +65,7 @@ def galMonoid : Submonoid (FrobGroup Γ) := MonoidHom.mrange (inr.comp k.subgrou
 /-- The element δ = zτ of A_inf, where z is the coordinate of the Kummer chart. -/
 def zTau : Ainf := tau * k.z
 
+/-- The value of the Frobenius iterate `k.frobE a` is given by `φ ^ a • k.E`. -/
 lemma val_frobE : (k.frobE a).val = φ ^ a • k.E := by
   rw [phi_pow_smul]
   exact k.coe_phi_pow a k.E
@@ -90,6 +91,7 @@ def zTauUnit : WittCFlatˣ :=
 
 variable {a : ℕ} {b : ℕ} (g : k.galMonoid)
 
+/-- The value of the Frobenius iterate `k.frobE a` is nonzero. -/
 @[simp high]
 lemma frobE_ne_zero : (k.frobE a).val ≠ 0 := fun h ↦ not_p_dvd_val_frobE a (by simp [h])
 
@@ -168,8 +170,10 @@ instance : OverGp k.subgroup p where
   isOpen_range :=
     ⟨Subgroup.isOpen_of_mem_nhds _ (nhds_one_le_map_nearOne Γ (nearOne_le fun g ↦ ⟨g, rfl⟩))⟩
 
+/-- The element `(k.frobE a).val` does not divide the prime `p`. -/
 lemma not_frobE_dvd_p (a : ℕ) : ¬(k.frobE a).val ∣ p := by simp [frobE_dvd_iff, NeZero.ne]
 
+/-- For `a < b`, the element `φ^a E` divides `φ^b τ` in A_inf. -/
 lemma frobE_dvd_phi_pow_tau (h_lt : a < b) : (k.frobE a).val ∣ φ ^ b • tau := by
   -- Write `b` as `a + c + 1`: `thetaPhiInv a` sends `φ ^ (a + c + 1) τ` to `θ (φ ^ c μ) = 0`, as
   -- `φ τ = μ`.
@@ -201,10 +205,12 @@ lemma smul_phi_pow_comm {X : Type*} [MulAction (FrobGroup Γ) X] (x : X) :
 /-- The coordinate z is a Teichmüller lift, so φ^a z = z^(p^a). -/
 lemma phi_pow_smul_z : φ ^ a • k.z.val = k.z ^ p ^ a := by simp [phi_pow_smul, k.z_eq_teichmuller]
 
+/-- The element `zτ` divides `φ^a (zτ)` in A_inf. -/
 lemma zTau_dvd_phi_pow_smul (a : ℕ) : k.zTau ∣ φ ^ a • k.zTau := by
   simp [k.z_eq_teichmuller, phi_pow_smul, mul_dvd_mul, tau, sub_one_dvd_pow_sub_one, zTau,
     NeZero.ne]
 
+/-- The element `φ^a E` does not divide `zτ` in A_inf. -/
 lemma not_frobE_dvd_zTau (a : ℕ) : ¬(k.frobE a : Ainf) ∣ k.zTau := by
   -- `zTau` divides `φ ^ a • zTau`, and `φ ^ a • E` does not divide the latter.
   intro h
@@ -234,7 +240,7 @@ lemma zTau_mul_E_dvd_smul_sub (s : k.S) : k.zTau * k.E ∣ g • s - s := by
   rw [h_z] at hz
   generalize a • k.varpiFlat = ϖ' at h_fix' ⊢
   have h_untilt_dvd : k.varpiFlat.untilt ∣ ϖ'.untilt := by simpa using h_fix'.symm.dvd
-  obtain ⟨η, hη⟩ : k.varpiFlat ∣ ϖ' := Variety.untilt_dvd_iff.mp h_untilt_dvd
+  obtain ⟨η, hη⟩ : k.varpiFlat ∣ ϖ' := PreTilt.untilt_dvd_untilt_iff.mp h_untilt_dvd
   -- `η` has untilt `1`, as `ϖ` and `ϖ η` have the same nonzero untilt; so `θ (φ ^ n ([η] - 1)) = 0`
   -- for all `n`, which makes `[η] - 1` a multiple of `μ` (`mu_dvd_of_theta_frobEnd`)
   have hη_one : η.untilt = 1 := by
@@ -273,10 +279,12 @@ def KummerChart.valueField : IntermediateField (localFieldOf k.subgroup) BdR :=
 variable {a}
 
 omit [KummerChart Γ] in
+/-- The map `r ↦ φ^{-a} r` from A_inf to B_dR sends `r` to `0` if and only if `r = 0`. -/
 @[simp] lemma phiInvToBdR_eq_zero_iff : phiInvToBdR a r = 0 ↔ r = 0 := by
   simp [phiInvToBdR, inv_smul_eq_iff]
 
 omit Γ k in
+/-- The filtration step `Fil^n = t^n B_dR^+` of B_dR is stable under every element `g` of `Gp p`. -/
 lemma smul_mem_hodgeFil (g : Gp p) (hx : x ∈ hodgeFil n) : g • x ∈ hodgeFil n := by
   -- `g` multiplies `tUnit ^ n` by a scalar (`smul_tUnit_zpow`)
   obtain ⟨y, rfl⟩ := mem_hodgeFil.mp hx
@@ -298,6 +306,8 @@ BdR. -/
 @[simp] lemma smul_phiInvToBdR : g • phiInvToBdR a r = phiInvToBdR a (g • r) := by
   simp [phiInvToBdR, eq_inv_smul_iff, ← smul_phi_pow_comm]
 
+/-- The filtration step `Fil^n = t^n B_dR^+` of B_dR is stable under every element of the Galois
+monoid. -/
 lemma galMonoid_smul_mem_hodgeFil (hx : x ∈ hodgeFil n) : g • x ∈ hodgeFil n :=
   smul_mem_hodgeFil _ hx
 
@@ -332,9 +342,11 @@ lemma phiInvToBdR_frobE_zpow_mem_hodgeFil (a : ℕ) (m : ℤ) :
   cases m <;>
     simp [phiInvToBdR, val_frobE, tUnit, ← hw, mul_pow, field, ← IsScalarTower.algebraMap_apply]
 
+/-- The image in B_dR of `φ^{-a} s`, for `s` in `S`, lies in the field `𝒦_a`. -/
 lemma phiInvToBdR_mem_valueField (s : k.S) : phiInvToBdR a s ∈ valueField a :=
   subset_adjoin _ _ ⟨(1, s), by simp⟩
 
+/-- The image in B_dR of an element `b` of `S_B` lies in the field `𝒦_a`. -/
 lemma algebraMap_bicommutant_mem_valueField (b : k.bicommutant) :
     algebraMap k.bicommutant BdR b ∈ valueField a :=
   subset_adjoin _ _ ⟨(b, 1), by simp⟩
@@ -371,6 +383,7 @@ lemma mem_hodgeFil_zero_and_mem_valueField_zero_of_fixed
   rw [sub_eq_zero.mp ((Submodule.mem_bot BdRPlus).mp hc)]
   exact ⟨algebraMap_mem_hodgeFil_zero, (valueField 0).algebraMap_mem c⟩
 
+/-- The retraction `k.coord₀ : A_inf → S` sends `1` to `1`. -/
 @[simp]
 lemma coord₀_one : k.coord₀ 1 = 1 := k.coord₀_coe 1
 
@@ -413,9 +426,8 @@ lemma sum_phiInvToBdR_map_mul_mem_of_mem_valueField (f : Ainf →ₗ[k.S] k.S) {
     -not_isEmpty_of_nonempty] at hu
   have h_mul : ∑ l, w l * phiInvToBdR a (f (r l)) =
       (∑ l, w l * phiInvToBdR a (r l)) * algebraMap BdRPlus BdR u := by
-    with_unfolding_all
-      simpa [← hc, prod, sum_mul, sum_sigma', smul_def', mul_assoc,
-        -not_isEmpty_of_nonempty] using! congr(algebraMap BdRPlus BdR $hu)
+    simpa [← hc, prod, sum_mul, sum_sigma', smul_def', mul_assoc,
+      -not_isEmpty_of_nonempty] using! congr(algebraMap BdRPlus BdR $hu)
   -- Multiply by `d⁻¹`: the new sum is `u` times the old one.
   have h_scale (z : ι → BdR) : ∑ l, z l * v l = ((d : A) : BdR)⁻¹ * ∑ l, w l * z l := by
     simp only [← hw, mul_sum, mul_assoc, mul_comm (z _)]

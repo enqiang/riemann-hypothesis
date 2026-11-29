@@ -1,9 +1,12 @@
 module
 
 import TauCeti.NumberTheory.ArithmeticFunction.VonMangoldt
+import TauCeti.NumberTheory.LSeries.GaussianCutoff
 public import Mathlib.NumberTheory.LSeries.PrimesInAP
+import TauCeti.NumberTheory.LSeries.Term
 import Mathlib.Algebra.Order.Star.Rat
 import Mathlib.Algebra.Order.Star.Real
+import Mathlib.Analysis.Complex.AbsMax
 import Mathlib.Dynamics.Newton
 import Mathlib.NumberTheory.LSeries.Linearity
 import Mathlib.Order.CompletePartialOrder
@@ -22,8 +25,6 @@ The characters modulo `M ^ k` with trivial square come from the fixed modulus `M
 zero-free region gives a disc about `1` without zeros, uniformly in `k`. Newman's contour argument
 on its boundary yields the prime.
 
-Independently, the first section proves `n ≤ φ n * (2 * log n + 1)` (`New.le_totient_mul_log`).
-
 Notions from other files:
 * `entireL χ` is `L(s, χ)`, times `s - 1` if `χ` is principal;
 * `regularL χ` is `L(s, χ)`, times `(s - 1) / s` if `χ` is principal.
@@ -37,47 +38,6 @@ Number Theory I, 2007, Cor. 11.19.
 -/
 
 @[expose] public section
-
-/-! ## A lower bound for Euler's totient -/
-
-section TotientBound
-
-open Finset Real Nat Prime
-
-/-- If every element of a finite set `S` of natural numbers exceeds `a`, then
-`∏ p ∈ S, (1 - p⁻¹) ≥ a / (a + #S)`. -/
-lemma New.div_add_card_le_prod_one_sub_inv (S : Finset ℕ) (a : ℕ) (ha : ∀ p ∈ S, a < p) :
-    (a : ℚ) / (a + #S) ≤ ∏ p ∈ S, (1 - (p : ℚ)⁻¹) := by
-  -- Remove the least element `b` of `S` and apply induction.
-  induction S using Finset.induction_on_min generalizing a with
-  | empty => simp [div_self_le_one]
-  | insert b S b_min ih =>
-    have hab : (a : ℚ) + 1 ≤ b := mod_cast ha b (mem_insert_self b S)
-    rw [prod_insert fun h ↦ (b_min b h).false, card_insert_of_notMem fun h ↦ (b_min b h).false]
-    refine le_trans ?_ (mul_le_mul_of_nonneg_left (ih b b_min) (sub_nonneg.2 (cast_inv_le_one b)))
-    rw [Nat.cast_succ, ← mul_div_assoc, div_le_div_iff₀ (by positivity) (by linarith)]
-    nlinarith [mul_inv_cancel₀ (a := (b : ℚ)) (by linarith)]
-
-/-- Every positive integer satisfies `n ≤ φ n * (2 * log n + 1)`. -/
-lemma New.le_totient_mul_log {n : ℕ} (hn : 0 < n) : n ≤ φ n * (2 * Real.log n + 1) := by
-  -- If `n` has `j` distinct prime factors, then `2 ^ j ≤ n`, so `j ≤ 2 * log n`, and
-  -- `φ n / n = ∏ (1 - p⁻¹) ≥ 1 / (1 + j)`.
-  set j : ℕ := #n.primeFactors
-  have two_pow_le : 2 ^ j ≤ n :=
-    (pow_card_le_prod _ _ 2 fun _ hp ↦ (prime_of_mem_primeFactors hp).two_le).trans
-      (le_of_dvd hn n.prod_primeFactors_dvd)
-  have card_le : j * Real.log 2 ≤ Real.log n := by grw [← two_pow_le]; simp
-  have totient_ge : (n : ℝ) ≤ φ n * (1 + j) := by
-    have h_prod : ((1 : ℕ) : ℚ) / ((1 : ℕ) + j) ≤ ∏ p ∈ n.primeFactors, (1 - (p : ℚ)⁻¹) :=
-      div_add_card_le_prod_one_sub_inv _ 1 fun _ hp ↦ (prime_of_mem_primeFactors hp).one_lt
-    suffices h_rat : (n : ℚ) ≤ φ n * (1 + j) from mod_cast h_rat
-    rw [totient_eq_mul_prod_factors, mul_assoc]
-    exact le_mul_of_one_le_right (by positivity)
-      ((div_le_iff₀ (by positivity)).1 (mod_cast h_prod))
-  refine totient_ge.trans (mul_le_mul_of_nonneg_left ?_ (by positivity))
-  nlinarith [log_two_gt_d9]
-
-end TotientBound
 
 /-!
 ## Primes congruent to 1 mod M^k in a logarithmic window via Newman's method
@@ -171,19 +131,6 @@ lemma New.eventually_norm_logDeriv_entireL_le_near_one (A : ℕ) {M : ℕ} [NeZe
   exact (norm_logDeriv_entireL_le χ hl h_level h_not_small h_re_lower (by nlinarith)).imp_right
     fun h_le ↦ h_le.trans h_pow
 
-/-- If `log n * (σ - re z) ≤ E`, then moving the `n`-th term of the Dirichlet series of `a` from
-`1 + z` to the real point `1 + σ` costs at most the factor `exp E`. -/
-lemma New.norm_term_le_exp_mul (a : ℕ → ℂ) {z : ℂ} (σ E : ℝ) {n : ℕ}
-    (h_le : Real.log n * (σ - z.re) ≤ E) :
-    ‖term a (1 + z) n‖ ≤ Real.exp E * ‖term a (1 + σ) n‖ := by
-  obtain rfl | hn := eq_or_ne n 0
-  · simp
-  have hn_pos : 0 < (n : ℝ) := Nat.cast_pos.2 (Nat.pos_of_ne_zero hn)
-  simp only [norm_term_eq, ite_eq_right hn, add_re, one_re, ofReal_re]
-  rw [show 1 + z.re = (1 + σ) - (σ - z.re) by ring,
-    Real.rpow_sub hn_pos, div_div_eq_mul_div, mul_comm ‖a n‖, mul_div_assoc]
-  grw [Real.rpow_def_of_pos hn_pos (σ - z.re), h_le]
-
 /-- For `0 < re z` the Dirichlet series of `Λ` on the class `1` mod `q` has at `1 + z` the sum
 `(1 - z * ∑ χ, L_χ'/L_χ (1 + z)) / φ(q) / z`. Here `L_χ = entireL χ` is `L(s, χ)` with the pole
 removed. -/
@@ -216,24 +163,6 @@ lemma New.norm_one_sub_mul_sum_div_totient_le {q : ℕ} [NeZero q] {z : ℂ}
   rw [norm_div, Complex.norm_natCast, div_le_iff₀ (by linarith), mul_sum]
   grw [norm_sub_le, norm_sum_le, norm_one]
   linarith
-
-/-- On the circle `‖z‖ = 1 / X` the real part of `2 - U z - X (1 + X z)² / 4`, the exponent in
-Newman's method, is at least (in fact equal to) that of `2 - (U + t) z` for some `t ∈ [0, X ^ 2]`,
-namely `t = X ^ 2 / 2 * (1 + X * re z)`: the quadratic term acts as a shift of `U` by `t`. -/
-lemma New.exists_shift_le_re_exponent (U : ℝ) {X : ℝ} (hX : 0 < X) {z : ℂ} (hz : ‖z‖ = X⁻¹) :
-    ∃ t : ℝ, 0 ≤ t ∧ t ≤ X ^ 2 ∧
-      2 - (U + t) * z.re ≤ (2 - U * z - 4⁻¹ * X * (1 + X * z) ^ 2 : ℂ).re := by
-  refine ⟨X ^ 2 / 2 * (1 + X * z.re), ?_⟩
-  obtain ⟨h_lower, h_upper⟩ : -1 ≤ X * z.re ∧ X * z.re ≤ 1 := by
-    rw [← abs_le, abs_mul, abs_of_pos hX]
-    grw [z.abs_re_le_norm, hz, mul_inv_cancel₀ hX.ne']
-  have h_im : X ^ 2 * z.im ^ 2 = 1 - (X * z.re) ^ 2 := by
-    rw [← z.sq_norm_sub_sq_re, hz]
-    field_simp
-  have h_exponent : (2 - U * z - 4⁻¹ * X * (1 + X * z) ^ 2 : ℂ).re =
-      2 - U * z.re - X / 4 * ((1 + X * z.re) ^ 2 - X ^ 2 * z.im ^ 2) := by simp [sq]; ring
-  refine ⟨mul_nonneg (by positivity) (by linarith), by nlinarith, le_of_eq ?_⟩
-  linear_combination -h_exponent - X / 4 * h_im
 
 section Circle
 
@@ -297,14 +226,20 @@ lemma New.norm_sub_mul_sum_term_le (ha : ∀ n : ℕ, 0 ≤ a n)
   set E : ℝ := (2 - U * z - 4⁻¹ * X * (1 + X * z) ^ 2 : ℂ).re
   set P : ℂ := ∑ n ∈ .range ⌈rexp U⌉₊, term (fun n : ℕ ↦ (a n : ℂ)) (1 + z) n
   -- On the circle the Gaussian factor shifts the cut from `U` to a point `U + t` of the window.
-  obtain ⟨t, ht_nonneg, ht_le, hE⟩ : ∃ t : ℝ, 0 ≤ t ∧ t ≤ X ^ 2 ∧ 2 - (U + t) * z.re ≤ E :=
-    exists_shift_le_re_exponent U hX_pos hz
+  have hz_scaled : ‖(X : ℂ) * z‖ = 1 := by
+    rw [norm_mul, Complex.norm_real, Real.norm_of_nonneg hX_pos.le, hz, mul_inv_cancel₀ hX_pos.ne']
+  let t := TauCeti.LSeries.gaussianShift X z
+  obtain ⟨ht_nonneg, ht_le⟩ := TauCeti.LSeries.gaussianShift_mem_Icc hz_scaled.le
+  have hE : 2 - (U + t) * z.re ≤ E := by
+    have h_factor : (X : ℂ) / 4 = 4⁻¹ * X := by ring
+    simpa only [h_factor] using (TauCeti.LSeries.re_gaussian_eq hz_scaled U).ge
   have h_unit : U * U⁻¹ = 1 := mul_inv_cancel₀ hU_pos.ne'
   have h_shift : t * U⁻¹ ≤ 1 := (div_le_one hU_pos).2 (ht_le.trans hU)
   have h_term_le_sum {n : ℕ} (h : Real.log n * (U⁻¹ - z.re) ≤ E) :
       ‖term (fun n : ℕ ↦ (a n : ℂ)) (1 + z) n‖ ≤ rexp E *
         (‖term (fun n : ℕ ↦ (a n : ℂ)) (1 + (U⁻¹ : ℝ)) n‖ + ‖term b (1 + -4⁻¹) n‖) :=
-    (norm_term_le_exp_mul _ U⁻¹ E h).trans (by gcongr; simp)
+    (TauCeti.LSeries.norm_term_le_exp_mul _ (s := 1 + z) (w := 1 + (U⁻¹ : ℝ))
+      (by simpa [Complex.add_re] using h)).trans (by gcongr; simp)
   rcases le_total z.re U⁻¹ with h_left | h_right
   · -- If `re z ≤ 1 / U`, then `E ≥ 0`, and we bound `F` and the finite sum `P` separately.
     have hU_re : U * z.re ≤ 1 := (mul_le_mul_of_nonneg_left h_left hU_pos.le).trans_eq h_unit
@@ -342,7 +277,8 @@ lemma New.norm_sub_mul_sum_term_le (ha : ∀ n : ℕ, 0 ≤ a n)
             mul_le_mul_of_nonpos_right h_log (by linarith)
           linarith
         grw [← norm_term_le (f := fun n : ℕ ↦ (a n : ℂ)) (g := b) _ (h_window n ⟨h_log, h_in⟩),
-          norm_term_le_exp_mul _ _ E h_exponent_le]
+          TauCeti.LSeries.norm_term_le_exp_mul _ (s := 1 + z) (w := 1 + -4⁻¹)
+            (by simpa [Complex.add_re] using h_exponent_le)]
         simp [exp_pos]
       · -- Beyond the window we have `log n ≥ U + X² ≥ U + t`.
         refine h_term_le_sum ?_
@@ -418,14 +354,16 @@ theorem New.exists_prime_modEq_one_log_mem (M A : ℕ) [NeZero M] (hM : 4 ∣ M)
   by_contra h_none
   let P (z : ℂ) : ℂ := ∑ n ∈ .range ⌈U.exp⌉₊, term a (1 + z) n
   let G (z : ℂ) : ℂ := (F z - z * P z) / (2 - U * z - 4⁻¹ * X * (1 + X * z) ^ 2).exp
-  -- A bound on the circle bounds `G 0`, which is too large.
+  -- The maximum modulus principle bounds the value at zero by the bound on the circle.
   suffices h_circle : ∀ z : ℂ, ‖z‖ = X⁻¹ → ‖G z‖ ≤ 3 * U by
     have hG : AnalyticOnNhd ℂ G (Metric.closedBall 0 X⁻¹) := fun s hs ↦
       (analyticOnNhd_sub_mul_sum_term q ⌈U.exp⌉₊ (fun z hz χ ↦ (h_disc hz χ).1) s hs).div
         (by fun_prop) (Complex.exp_ne_zero _)
-    have h_zero : ‖G 0‖ ≤ 3 * U := by
-      simpa using norm_iteratedDeriv_le_of_forall_mem_sphere_norm_le 0 (inv_pos.2 hX)
-        (hG.differentiableOn.diffContOnCl_ball le_rfl) (by simpa using h_circle)
+    have h_zero : ‖G 0‖ ≤ 3 * U :=
+      norm_le_of_forall_mem_frontier_norm_le Metric.isBounded_ball
+        (hG.differentiableOn.diffContOnCl_ball le_rfl)
+        (fun z hz ↦ h_circle z (by simpa using Metric.frontier_ball_subset_sphere hz))
+        (subset_closure (Metric.mem_ball_self (inv_pos.2 hX)))
     have h_value : ‖G 0‖ = rexp (4⁻¹ * X) / rexp 2 / q.totient := by
       simp [G, F, norm_exp, Real.exp_sub, field]
     have h_large : 3 * U < rexp (4⁻¹ * X) / rexp 2 / q.totient := by

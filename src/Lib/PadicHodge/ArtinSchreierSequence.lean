@@ -80,11 +80,6 @@ lemma teichmuller_mem_wittOfMaxIdeal {x : OFlat} (hx : ¬IsUnit x) :
     | 0 => hx
     | n + 1 => by simp
 
-/-- An element `σ` of `Gp p` acts on `O^♭` as the map of tilts induced by its action on `O_C`. -/
-private lemma smul_oFlat_eq_tiltMap (σ : Gp p) (x : OFlat) :
-    σ • x = tiltMap (MulSemiringAction.toRingHom (Gp p) OC σ) x :=
-  pow_one _
-
 /-- The `n`-th coordinate of `O^♭ = PreTilt OC p` is multiplicative (stated for `O^♭`, which is the
 perfection of `O_C / p` only by definition). -/
 private lemma coeff_oFlat_mul (n : ℕ) (a b : OFlat) :
@@ -97,17 +92,12 @@ modulo `p`: it comes from the translate of `x.untiltRoot n`, whose orbit map is 
 lemma eventually_coeff_smul_eq (x : OFlat) (g : Gp p) (n : ℕ) :
     ∀ᶠ h : Gp p in nhds g, Perfection.coeff (ModP OC p) p n (h • x) =
       Perfection.coeff (ModP OC p) p n (g • x) := by
-  -- `σ` acts on the tilt coordinate by coordinate (`tiltMap`), so the `n`-th coordinate of `σ • x`
-  -- is the class modulo `p` of `σ • x.untiltRoot n`.
-  have h_coeff_smul (σ : Gp p) : Perfection.coeff (ModP OC p) p n (σ • x) =
-      Ideal.Quotient.mk (span {↑p}) (σ • x.untiltRoot n) :=
-    (congrArg _ (smul_oFlat_eq_tiltMap σ x)).trans (coeff_tiltMap _ (x.mk_untiltRoot n)).symm
   have h_near : ∀ᶠ h : Gp p in nhds g,
       dist (h • (x.untiltRoot n).val) (g • (x.untiltRoot n).val) < ‖(p : ℂ_[p])‖ :=
     tendsto_nhds.mp (continuousAt_id.smul_const _) _ (by simp [Nat.pos_of_neZero])
   filter_upwards [h_near] with h h_dist
   -- The two classes agree as the distance is at most `‖p‖`.
-  rw [h_coeff_smul, h_coeff_smul, Ideal.Quotient.eq]
+  rw [OFlat.coeff_smul_eq, OFlat.coeff_smul_eq, Ideal.Quotient.eq]
   simpa [mem_span_singleton, valRingCp.dvd_iff_norm_le, dist_eq_norm] using h_dist.le
 
 /-- For the valuation topology on `C^♭`, the orbit map `g ↦ g • y` of each `y` is continuous. -/
@@ -264,6 +254,8 @@ lemma _root_.New.Lift.diagTensor_induction {P : DiagTensor ρ → Prop}
     (x : DiagTensor ρ) : P x :=
   DiagTensor.induction x h h_add
 
+/-- An element `m` of `ℤ × Γ` acts on the pure tensor `a ⊗ t` by acting on `a` and, through its
+second component, on `t`. -/
 @[simp]
 lemma smul_mk (m : FrobGroup Γ) (a : WittCFlat) (t : ρ) :
     m • no_index (mk a t) = mk (m • a) (ρ.ρ (FrobGroup.snd m) t) :=
@@ -277,9 +269,12 @@ instance [SMul (FrobGroup Γ) R] [SMulDistribClass (FrobGroup Γ) R WittCFlat] :
     | h_mk a t => exact congrArg (mk · _) (smul_distrib_smul m r a)
     | h_add x y hx hy => rw [smul_add, smul_add, smul_add, smul_add, hx, hy]
 
+/-- The map `1 ⊗ f` sends the pure tensor `a ⊗ t` to `a ⊗ f t`. -/
 @[simp]
 lemma map_mk (a : WittCFlat) (t : ρ) : map f (no_index (mk a t)) = mk a (f t) := rfl
 
+/-- The extension of the bilinear map `b` sends the pure tensors `a ⊗ t` and `a' ⊗ t'` to the pure
+tensor `a a' ⊗ b t t'`. -/
 @[simp]
 lemma pair_mk (a a' : WittCFlat) (t : ρ) (t' : ρ') :
     pair b (no_index (mk a t)) (no_index (mk a' t')) = mk (a * a') (b t t') :=
@@ -319,6 +314,7 @@ lemma FrobGroup.snd_inr (g : GroupOverGp.G) : snd (FrobGroup.inr g) = g := rfl
 @[simp]
 lemma FrobGroup.snd_phi : snd φ = 1 := rfl
 
+/-- The Frobenius `φ` commutes with every element of `ℤ × Γ`. -/
 lemma FrobGroup.commute_phi (n : FrobGroup Γ) : Commute φ n :=
   .prod (.all _ _) (.one_left _)
 
@@ -395,10 +391,12 @@ private def TateTwist.oneTmul (m : ℕ) (x : WittCFlat) :
     DiagTensor (Rep.of (charRep (QuotSpan ((p : ℤ_[p]) ^ m)) χ)) :=
   .mk x 1
 
+/-- Every element of `W(C^♭) ⊗ ℤ_p/p^m(1)` is of the form `x ⊗ 1`. -/
 private lemma TateTwist.oneTmul_surjective (m : ℕ) :
     Function.Surjective (TateTwist.oneTmul (Γ := Γ) m) :=
   flip_mk_surjective _ mk_surjective
 
+/-- The difference of `x ⊗ 1` and `y ⊗ 1` is `(x - y) ⊗ 1`. -/
 private lemma TateTwist.oneTmul_sub_oneTmul {m : ℕ} (x y : WittCFlat) :
     TateTwist.oneTmul (Γ := Γ) m x - TateTwist.oneTmul m y = TateTwist.oneTmul m (x - y) :=
   (LinearMap.map_sub₂ ..).symm

@@ -40,6 +40,22 @@ invertible matrices g with `gᴴ * T * g = T`.
 
 @[expose] public section
 
+namespace New
+
+open MeasureTheory Measure Set ENNReal
+
+/-- If the product of a measure with itself is scaled by `c ^ 2`, the measure is scaled by `c`.
+Evaluating the product on measurable squares determines each factor. -/
+lemma eq_smul_of_prod_self_eq_sq_smul {X : Type*} [MeasurableSpace X]
+    {μ ν : Measure X} [SFinite μ] [SFinite ν] {c : ℝ≥0∞}
+    (h : μ.prod μ = c ^ 2 • ν.prod ν) : μ = c • ν := by
+  refine Measure.ext fun s _ ↦ (ENNReal.pow_right_strictMono two_ne_zero).injective ?_
+  have hs := congrArg (fun ρ : Measure (X × X) ↦ ρ (s ×ˢ s)) h
+  simp only [prod_prod, smul_apply, smul_eq_mul] at hs ⊢
+  rwa [mul_pow, sq (μ s), sq (ν s)]
+
+end New
+
 namespace New.Floors
 
 /-- A choice of an element τ = `element` with τ + τ̄ = 1 in a commutative ring with involution. -/
@@ -141,6 +157,7 @@ variable [P : Place A] {ι : Type} [Fintype ι] [DecidableEq ι] (u : Aˣ) (T : 
 
 /-! ### Lemmas on measures, and the hyperbolic plane plus a form -/
 
+/-- The ring inverse map `inverse : A → A` is measurable. -/
 @[fun_prop]
 lemma measurable_inverse : Measurable (inverse : A → A) :=
   Units.measurableEmbedding_val.measurable_extend continuous_coe_inv.measurable measurable_const
@@ -211,6 +228,7 @@ from A^ι × A^κ to A^(ι ⊔ κ). -/
 lemma measurePreserving_sumElim : MeasurePreserving fun p : (ι → A) × (κ → A) ↦ p.1 ⊕ᵥ p.2 :=
   volume_measurePreserving_sumPiEquivProdPi_symm fun _ ↦ A
 
+/-- Combining pairs of vectors via sum elimination `p.1 ⊕ᵥ p.2` is measurable. -/
 @[fun_prop]
 lemma measurable_sumElim_pair : Measurable fun p : (ι → A) × (κ → A) ↦ p.1 ⊕ᵥ p.2 :=
   measurePreserving_sumElim.measurable
@@ -277,6 +295,7 @@ structure IsDisintegration (J : Matrix ι ι A) (l : skewAdjoint A → Measure (
       ∫⁻ x : ι → A, f (star x ⬝ᵥ J *ᵥ x, x) ∂μ =
         ∫⁻ b : skewAdjoint A, ∫⁻ x : ι → A, f (skewUnit⁻¹.val * b, x) ∂l b ∂skewMeasure
 
+/-- The modulus `P.modulus` is invariant under conjugation `star`. -/
 lemma modulus_star (x : A) : P.modulus (star x) = P.modulus x := (modulus_star_and_neg x).left
 
 /-- A matrix T over a place A whose determinant d satisfies d̄d = 1 preserves the volume of A^ι. -/
@@ -314,6 +333,14 @@ lemma map_mul_volume (u : Aˣ) : volume.map (u.val * ·) = (P.modulus u)⁻¹ �
   rw [h_conj]
   exact ((h_eval.smul_measure _).comp (h_det.comp (h_eval.symm e))).map_eq
 
+/-- Scaling each of `card ι` coordinates by a unit multiplies the pushforward volume by the
+inverse modulus to that power. -/
+lemma map_smul_volume_pi (ι : Type) [Fintype ι] (u : Aˣ) :
+    (volume : Measure (ι → A)).map (u.val • ·) = (P.modulus u ^ Fintype.card ι)⁻¹ • volume := by
+  classical
+  simpa [smul_mulVec] using P.map_mulVec_volume ι
+    (u.val • (1 : Matrix ι ι A)) (by simp [u.isUnit.pow])
+
 @[simp]
 lemma star_skewUnit_inv : star P.skewUnit⁻¹.val = -P.skewUnit⁻¹.val := by
   have h_star : star P.skewUnit = -P.skewUnit := Units.ext star_skewUnit
@@ -350,11 +377,8 @@ lemma map_skewMeasure_hermitianMul (hu : star u.val = u) :
           rw [h_comm, ← Measure.map_map (by fun_prop) h_split.measurable, h_split.map_eq]
       _ = ((P.modulus u)⁻¹ • skewMeasure.prod skewMeasure).map split := by
           rw [map_mul_volume, (h_split.smul_measure _).map_eq]
-  refine Measure.ext fun S _ ↦ (ENNReal.pow_right_strictMono two_ne_zero).injective ?_
-  calc skewMeasure.map mul S ^ 2 = (P.modulus u)⁻¹ * skewMeasure S ^ 2 := by
-        rw [sq, ← prod_prod, h_prod, smul_apply, prod_prod, _root_.smul_eq_mul, sq]
-    _ = (P.modulus u ^ (-(1 / 2) : ℝ) • skewMeasure) S ^ 2 := by
-        simp [mul_pow, ← rpow_mul_natCast, rpow_neg_one]
+  apply eq_smul_of_prod_self_eq_sq_smul
+  simpa [← rpow_mul_natCast, rpow_neg_one] using h_prod
 
 /-- For a hermitian unit u, the map β ↦ skew part of τuβ (τ the trace-one element of the place, skew
 part of x being x − x̄), which equals β ↦ uβ, maps the measure ν on the skew elements to (`modulus`
@@ -404,7 +428,7 @@ lemma form_flatChart (hT : Tᴴ = T) {p : (A × (ι → A)) × skewAdjoint A} (h
       t * (t⁻¹ʳ * star P.element * (skewUnit⁻¹.val * b - q) - star t * a) + q = skewUnit⁻¹.val * b
         by
     simpa [flatChart, fromBlocks_mulVec, star_sumElim, inverse_star,
-      star_dotProduct_mulVec_comm hT w w,
+      IsHermitian.star_dotProduct_mulVec_comm hT w w,
       ← sub_eq_add_neg]
   linear_combination (skewUnit⁻¹.val * b - q) * (P.element * inverse_mul_cancel (star t) hp.star +
     star P.element * inverse_mul_cancel t hp + P.element_add_star)
@@ -580,7 +604,8 @@ lemma continuous_lintegral_flatChart (hT : Tᴴ = T) {f : (Fin 2 ⊕ ι → A) �
     fun b a h_ne ↦ ⟨flatChart T b (p, a), subset_closure h_ne, ?_⟩
   · simp only [flatChart, continuous_pi_iff, Sum.forall, elim_inl, elim_inr]
     exact ⟨by fun_prop, by fun_prop⟩
-  · simp [Subtype.ext_iff, π, flatChart, inverse_star, star_dotProduct_mulVec_comm hT p.2 p.2]
+  · simp [Subtype.ext_iff, π, flatChart, inverse_star,
+      IsHermitian.star_dotProduct_mulVec_comm hT p.2 p.2]
     have h_inv := inverse_mul_cancel p.1 hp
     have h_inv_star : star p.1⁻¹ʳ * star p.1 = 1 := by rw [← star_mul', h_inv, star_one]
     linear_combination a.val * (star P.element * h_inv + P.element * h_inv_star +

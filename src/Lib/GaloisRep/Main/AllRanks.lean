@@ -21,7 +21,6 @@ import Lib.General.LinearAlgebra.Eigenvalues
 import Lib.General.NumberTheory.FrobeniusOrbits
 import Lib.PadicComparison.Descent.TestCategory
 import Lib.PadicHodge.Limit.TraceLimit
-import Lib.Shimura.Uniformisation.HolomorphicFamilies
 
 /-!
 # Isotypic spaces of eigenforms and attached Galois representations in every positive rank
@@ -179,15 +178,16 @@ lemma New.AutChar.exists_pair_heckeCoeff_ne {E : Type} [Field E] [CMType E] [Wei
   simpa [u, coe_divStar, locFullIdele, hw, ← map_inv, hγ_val, hn_pos.ne'] using h_unit w
 
 /-- Let `r` be continuous with non-degenerate trace form, and let its trace be that of `ρ` minus the
-traces of the one-dimensional representations `χ l`. Let `ρ` and every `χ l` be continuous and
+traces of the representations `χ l`. Let `ρ` and every `χ l` be continuous and
 unramified or crystalline at `A`, with jumps `J + ∑ l, j l` for `ρ` and `j l` for `χ l`. Then `r` is
 unramified or crystalline at `A` and has the jumps `J`. Moreover, every polynomial `P` that kills
 `s` at `A` for `ρ` and for every `χ l` kills it for `r` (`PolyKillsAt`: `P(r s) = 0` if ℓ is a unit
 at `A`, and otherwise `P` kills the Weil pairs of `s` along each local datum at `A`). -/
 lemma New.GaloisRep.isGoodAt_hasJumpsAt_of_trace_eq_sub {ℓ : ℕ} {E n m T : Type} [ThePrime ℓ]
-    [PadicIso ℓ]
-    [Field E] [EmbeddedNumberField E] [Fintype n] [DecidableEq n] [Fintype m] [DecidableEq m]
-    [Fintype T] {r : GalRep ℓ E n} {ρ : GalRep ℓ E m} {χ : T → GalRep ℓ E (Fin 1)}
+    [PadicIso ℓ] [Field E] [EmbeddedNumberField E] [Fintype n] [DecidableEq n]
+    [Fintype m] [DecidableEq m] [Fintype T] {nχ : T → Type}
+    [∀ l, Fintype (nχ l)] [∀ l, DecidableEq (nχ l)]
+    {r : GalRep ℓ E n} {ρ : GalRep ℓ E m} {χ : (l : T) → GalRep ℓ E (nχ l)}
     {A : ClosurePlace} {J : (E →+* ℂ) → Multiset ℤ} {j : T → (E →+* ℂ) → Multiset ℤ}
     (hr : Continuous r) (hr_nondeg : IsTraceNondeg r)
     (htr : ∀ g : Gal(Ω/E), (r g).val.trace = (ρ g).val.trace - ∑ l : T, (χ l g).val.trace)
@@ -198,7 +198,7 @@ lemma New.GaloisRep.isGoodAt_hasJumpsAt_of_trace_eq_sub {ℓ : ℕ} {E n m T : T
     ∀ (s : Gal(Ω/E)) (P : (PadicAlgCl ℓ)[X]), PolyKillsAt ρ A s P →
       (∀ l : T, PolyKillsAt (χ l) A s P) → PolyKillsAt r A s P := by
   -- Regard the trace subtraction as a finite linear combination in `IsTraceLimit`.
-  -- The coefficients are `1` for `ρ` and `-1` for the characters. The filter `pure ()`
+  -- The coefficients are `1` for `ρ` and `-1` for the `χ l`. The filter `pure ()`
   -- makes convergence an equality; the limit representation is already given, not constructed.
   let a : Option T → PadicAlgCl ℓ := Option.elim' 1 (-1)
   let σ : Option T → Period.PadicRep Gal(Ω/E) ℓ := Option.elim' ⟨ρ⟩ fun l ↦ ⟨χ l⟩
@@ -260,12 +260,7 @@ lemma New.GaloisRep.Attached.tendsto_trace_sub {ℓ : ℕ} {E n m T : Type} [The
       (mostFrobeniiAt E g) (nhds ((ρ g).val.trace - ∑ l : T, (ψ l g).val)) := by
   -- `tr ρ g` is minus the coefficient of degree `card m - 1` of `det (X - ρ g)`, the limit of that
   -- coefficient of `P w * ∏ l, (X - c l w)`; this coefficient is additive for monic products.
-  rw [trace_eq_neg_charpoly_coeff]
   let R (w : FinPlace E) : ℂ[X] := ∏ l : T, (X - C (c l w))
-  have h_charpoly : Tendsto
-      (fun y : FrobeniusDatum E ↦ ιℓ ((P y.place * R y.place).coeff (card m - 1)))
-      (mostFrobeniiAt E g) (nhds ((ρ g).val.charpoly.coeff (card m - 1))) :=
-    hρ.tendsto_charpoly_coeff g (card m - 1)
   have h_chars : Tendsto (fun y : FrobeniusDatum E ↦ ∑ l : T, (ψ l y.frob).val)
       (mostFrobeniiAt E g) (nhds (∑ l : T, (ψ l g).val)) :=
     tendsto_mostFrobeniiAt fun g : Gal(Ω/E) ↦ ∑ l : T, (ψ l g).val
@@ -280,7 +275,7 @@ lemma New.GaloisRep.Attached.tendsto_trace_sub {ℓ : ℕ} {E n m T : Type} [The
     simpa [R, hy_val, ↓prod_X_sub_C_nextCoeff, nextCoeff, hy_monic.monic.natDegree_mul,
       hy_monic.natDegree_eq, hcard, monic_prod_X_sub_C, sub_eq_iff_eq_add'] using
       congrArg (fun z : ℂ ↦ -ιℓ z) h_next
-  exact (h_charpoly.neg.sub h_chars).congr' (mem_inf_of_left h_coeff)
+  exact ((hρ.tendsto_trace g).sub h_chars).congr' (mem_inf_of_left h_coeff)
 
 /-- Let `ρ` be attached to `P * R`, where at most Frobenii `ιℓ (R w)` is `∏ l, (X - ψ l s)`, with
 `s` the Frobenius element and `ψ l` continuous characters. A representation `r` with
@@ -347,8 +342,7 @@ lemma New.GaloisRep.Attached.exists_attached_of_mul_prod {ℓ : ℕ} {E n m T : 
   · filter_upwards [hψ_val] with y hy_val
     simp [hy_val, Polynomial.map_prod]
   · -- The trace of `r` is the same limit.
-    rw [trace_eq_neg_charpoly_coeff]
-    exact tendsto_nhds_unique (hr.tendsto_charpoly_coeff g (Fintype.card n - 1)).neg (htrace g i)
+    exact tendsto_nhds_unique (hr.tendsto_trace g) (htrace g i)
 
 /-- Let `σ` be attached to `Q` and let `ν` be a continuous character. Suppose that at most Frobenii
 `ν` takes the value `ιℓ (z w)`, `Q w` is monic of degree `card m`, and `Q w` with its roots

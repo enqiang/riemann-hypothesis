@@ -164,6 +164,17 @@ lemma pairWeil_modDatum_stdLevel (k : stdLevel E n) (k' : stdLevel E n')
     pairWeil_schrodingerOp_of_mem 𝔪.isConjDisjoint_places k.property k'.property, h_vac, map_smul,
     map_smul, h_lift, modDatum]
 
+/-- Right translation of `modKernel S T a b 𝔪 Ψ P` by integral finite `k`, `k'` scales `Ψ` by
+`a (det k') * b (det k)⁻¹` and acts on its argument by `x ↦ k'⁻¹ x k` modulo `𝔪`. -/
+lemma modKernel_mul_stdLevel (k : stdLevel E n) (k' : stdLevel E n')
+    (Ψ : Matrix n' n 𝔪.ResidueRing → ℂ) (P : MvPolynomial (InfinitePlace E × n' × n) ℂ)
+    (g : G E s) (h : G E s') :
+    modKernel S T a b 𝔪 Ψ P (g * (1, k.val)) (h * (1, k'.val)) =
+      modKernel S T a b 𝔪 ((a.val (detFin s' k'.val) * (b.val (detFin s k.val))⁻¹).val •
+        fun x ↦ Ψ ((𝔪.reductionGL k')⁻¹.val * x * (𝔪.reductionGL k).val)) P g h := by
+  rw [modKernel, modKernel, ← Prod.mk_mul_mk, pairTheta_mul, pairWeil_modDatum_stdLevel]
+  simp [modDatum, Pi.smul_comp]
+
 /-- Let `modKernel S T a b 𝔪 Ψ P` be the theta kernel (g, h) ↦ θ(ω_{a,b}(g, h) f) on the adelic
 unitary groups of `S` and `T`, where the datum f is built from a function `Ψ` on n′ × n matrices
 modulo `𝔪` and the Fock vector of the polynomial `P`. For `k` in the stabiliser of Ô^n in the finite
@@ -174,14 +185,7 @@ lemma modKernel_mul_stdLevel_left (k : stdLevel E n) (Ψ : Matrix n' n 𝔪.Resi
     modKernel S T a b 𝔪 Ψ P (g * (1, k.val)) h =
       modKernel S T a b 𝔪 ((b.val (detFin s k.val) : ℂ)⁻¹ •
         fun x : Matrix n' n 𝔪.ResidueRing ↦ Ψ (x * (𝔪.reductionGL k).val)) P g h := by
-  -- The pair `((1, k), 1)` acts on the datum of `Ψ` as stated.
-  have h_act (v : Heisenberg.IsVacuum.Model (realHeisenberg (realSigns E (homSigns s s')))) :
-      pairWeil S T a b ((1, k.val), 1) (modDatum S T 𝔪 Ψ v) = modDatum S T 𝔪
-        ((b.val (detFin s k.val) : ℂ)⁻¹ • fun x ↦ Ψ (x * (𝔪.reductionGL k).val)) v := by
-    simpa [Prod.mk_one_one, modDatum, Pi.smul_comp] using pairWeil_modDatum_stdLevel S T a b 𝔪 k 1 Ψ
-      v
-  rw [modKernel, modKernel, ← h_act, ← pairTheta_mul]
-  simp
+  simpa [Prod.mk_one_one] using modKernel_mul_stdLevel S T a b 𝔪 k 1 Ψ P g h
 
 /-- Let `modKernel S T a b 𝔪 Ψ P` be the theta kernel (g, h) ↦ θ(ω_{a,b}(g, h) f) on the adelic
 unitary groups of `S` and `T`, where the datum f is built from a function `Ψ` on n′ × n matrices
@@ -193,14 +197,7 @@ lemma modKernel_mul_stdLevel_right (k : stdLevel E n') (Ψ : Matrix n' n 𝔪.Re
     modKernel S T a b 𝔪 Ψ P g (x, h * k.val) =
       modKernel S T a b 𝔪 ((a.val (detFin s' k.val) : ℂ) •
         fun y : Matrix n' n 𝔪.ResidueRing ↦ Ψ ((𝔪.reductionGL k)⁻¹.val * y)) P g (x, h) := by
-  -- The pair `(1, (1, k))` acts on the datum of `Ψ` as stated.
-  have h_act (v : Heisenberg.IsVacuum.Model (realHeisenberg (realSigns E (homSigns s s')))) :
-      pairWeil S T a b (1, 1, k.val) (modDatum S T 𝔪 Ψ v) = modDatum S T 𝔪
-        ((a.val (detFin s' k.val) : ℂ) • fun y ↦ Ψ ((𝔪.reductionGL k)⁻¹.val * y)) v := by
-    simpa [Prod.mk_one_one, modDatum, Pi.smul_comp] using pairWeil_modDatum_stdLevel S T a b 𝔪 1 k Ψ
-      v
-  rw [modKernel, modKernel, ← h_act, ← pairTheta_mul]
-  simp
+  simpa [Prod.mk_one_one] using modKernel_mul_stdLevel S T a b 𝔪 1 k Ψ P g (x, h)
 
 omit [DecidableEq n] [DecidableEq n₁] [DecidableEq n₂] [WeilData E] in
 /-- Along a splitting `e` of the coordinates, the lift `liftFn` to finite adelic vectors (Φ of the

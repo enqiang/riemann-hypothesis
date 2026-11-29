@@ -1,11 +1,14 @@
 module
 
 public import Mathlib.RingTheory.RootsOfUnity.AlgebraicallyClosed
+import Mathlib.RingTheory.Valuation.Algebraic
 import Mathlib.NumberTheory.Multiplicity
-import Mathlib.NumberTheory.NumberField.Cyclotomic.Basic
+import Mathlib.RingTheory.Polynomial.Cyclotomic.Roots
+import TauCeti.NumberTheory.Cyclotomic.Surjectivity
 public import Lib.General.Topology
 public import Lib.ClassField.GaloisCohomology.ContinuousCocycles
 public import Lib.ClassField.Places.ProfiniteGalois -- shake: keep (needed public by an exposed definition)
+import TauCeti.NumberTheory.Cyclotomic.FixingSubgroup
 
 /-!
 # Decomposition and inertia groups, and cyclotomic characters at Frobenii and inertia
@@ -70,22 +73,19 @@ instance isClosed_decompGroup : IsClosed (decompGroup Γ A : Set Γ) := by
 the valuation of `A`: `σ • x` and `x` have the same valuation for every `x` in `Ω`. -/
 lemma decompGroup.val_smul (hσ : σ ∈ decompGroup Γ A) (x : Ω) :
     A.valuation (σ • x) = A.valuation x := by
-  -- Write `v = A.valuation`. It is enough to show `v y ≤ v (s • y)` for all `s` in
-  -- `decompGroup Γ A`: use it for `σ` and for `σ⁻¹`.
-  have le_smul {s : Γ} {y : Ω} (hs : s ∈ decompGroup Γ A) :
-      A.valuation y ≤ A.valuation (s • y) := by
-    -- The orbit of `y` is finite, so some `t` in `decompGroup Γ A` minimises `v (t • y)`.
-    have h_fin : ((fun t : Γ ↦ A.valuation (t • y)) '' decompGroup Γ A).Finite :=
-      ((isLocallyConstant_smul y).comp A.valuation).range_finite.subset (image_subset_range _ _)
-    obtain ⟨t, ht⟩ := h_fin.exists_minimalFor' _ _ ⟨s, hs⟩
-    have h_min : A.valuation (t • y) ≤ A.valuation (t • s • y) := by
-      simpa [mul_smul] using ht.le (mul_mem ht.prop hs)
-    -- Since `t` preserves `A`, the valuation `z ↦ v (t • z)` is equivalent to `v`.
-    have h_equiv : (A.valuation.comap (toRingHom Γ Ω t)).IsEquiv A.valuation :=
-      Valuation.isEquiv_of_val_le_one fun {z} ↦ by
-        simpa [ValuationSubring.valuation_le_one_iff] using mem_decompGroup_iff.mp ht.prop z
-    exact (h_equiv y (s • y)).mp h_min
-  exact le_antisymm (by simpa using le_smul (y := σ • x) (inv_mem hσ)) (le_smul hσ)
+  have h_equiv : (A.valuation.comap (toRingHom Γ Ω σ)).IsEquiv A.valuation :=
+    Valuation.isEquiv_of_val_le_one fun {z} ↦ by
+      simpa [ValuationSubring.valuation_le_one_iff] using mem_decompGroup_iff.mp hσ z
+  -- A positive power of the valuation of `x` is the valuation of an element of `K`.
+  obtain ⟨n, r, hn, -, h_pow⟩ :=
+    A.valuation.exists_map_pow_eq_map_algebraMap_of_isAlgebraic
+      (Algebra.IsAlgebraic.isAlgebraic (R := K) x)
+  -- The equivalent valuation obtained by applying `σ` satisfies the same equality, and `σ` fixes
+  -- the base element. Cancel the positive power to compare the original valuations.
+  have h_conj : A.valuation (σ • (x ^ n)) = A.valuation (σ • algebraMap K Ω r) :=
+    h_equiv.eq_iff.mpr (by simpa only [Valuation.map_pow] using h_pow)
+  rw [smul_pow', smul_algebraMap, Valuation.map_pow, ← h_pow] at h_conj
+  exact (pow_left_inj₀ zero_le zero_le hn.ne').mp h_conj
 
 /-- For the Galois group `Γ` of `Ω / K`, the inertia group of `A` is closed. -/
 instance isClosed_inertiaGroup : IsClosed (inertiaGroup Γ A : Set Γ) := by
@@ -117,27 +117,35 @@ section
 
 /-! ### Roots of unity modulo a valuation -/
 
-/-- Let `A` be a valuation subring of a field `Ω` and `x`, `y` in `Ω` with `x ^ N = y ^ N = 1`. If
-the multiplicative `A`-valuation of `x - y` is strictly smaller than that of `N`, then `x = y`. -/
-lemma eq_of_pow_eq_one_of_val_sub_lt {x y : Ω} (hx : x ^ N = 1) (hy : y ^ N = 1)
-    (h_val_lt : A.valuation (x - y) < A.valuation N) : x = y := by
-  -- Write `x = y + a N` with `a, y` in `A`. The binomial expansion of `x ^ (N + 1)` to second order
-  -- gives `-(x - y) N = (x - y) ^ 2 b` with `b` in `A`, so `x - y` divides `N` if `x ≠ y`.
-  have hN_ne : N ≠ 0 := fun h ↦ by simp [h] at h_val_lt
-  lift y to A using by
-    rw [← A.valuation_le_one_iff, ← pow_le_one_iff hN_ne, ← map_pow, hy, map_one]
+private lemma root_eq_one_of_val_sub_lt {x : Ω} (hx : x ^ N = 1)
+    (h_val_lt : A.valuation (x - 1) < A.valuation N) : x = 1 := by
+  -- The binomial expansion of x ^ (N + 1) gives N * (x - 1) = -(x - 1)^2 * b.
   obtain ⟨a, ha⟩ := (A.valuation_le_iff _ _).mp h_val_lt.le
-  obtain ⟨b, hb⟩ := sq_dvd_add_pow_sub_sub (a * N) y (N + 1)
+  obtain ⟨b, hb⟩ := sq_dvd_add_pow_sub_sub (a * N) (1 : A) (N + 1)
   contrapose! h_val_lt
   refine (A.valuation_le_iff _ _).mpr ⟨-b, ?_⟩
   simp_all [Subtype.ext_iff]
   grind
 
+/-- If `x` and `y` have the same `N`-th power and that power is a unit of `A`, then
+`A.valuation (x - y) < A.valuation N` forces `x = y`. -/
+lemma eq_of_pow_eq_of_val_sub_lt {x y : Ω} (h_pow : x ^ N = y ^ N)
+    (h_unit : A.valuation (y ^ N) = 1) (h_val_lt : A.valuation (x - y) < A.valuation N) :
+    x = y := by
+  have hN : N ≠ 0 := fun h ↦ by simp [h] at h_val_lt
+  have hy : A.valuation y = 1 :=
+    (pow_eq_one_iff_of_nonneg zero_le hN).mp (by simpa only [map_pow] using h_unit)
+  have hy_ne : y ≠ 0 := by aesop
+  have h_root : (x / y) ^ N = 1 := by rw [div_pow, h_pow, div_self (pow_ne_zero _ hy_ne)]
+  have h_close : A.valuation (x / y - 1) < A.valuation N := by
+    simpa [div_sub_one hy_ne, hy] using h_val_lt
+  exact eq_of_div_eq_one (root_eq_one_of_val_sub_lt h_root h_close)
+
 /-- If `N` is a unit of `A` (`hN`), two `N`-th roots of unity that are congruent modulo the maximal
 ideal are equal. -/
 lemma eq_of_val_sub_lt_one (hN : A N = 1) {x y : Ω} (hx : x ^ N = 1) (hy : y ^ N = 1)
     (h_lt : A (x - y) < 1) : x = y :=
-  eq_of_pow_eq_one_of_val_sub_lt hx hy (h_lt.trans_eq hN.symm)
+  eq_of_pow_eq_of_val_sub_lt (hx.trans hy.symm) (by rw [hy, map_one]) (h_lt.trans_eq hN.symm)
 
 end
 
@@ -365,27 +373,24 @@ abbrev cycloField : IntermediateField ℚ New.Ω := fixedFieldOf (cycloGalGroup 
 
 /-- `New.cycloField N` is the cyclotomic extension of `ℚ` generated by the `N`-th roots of unity. -/
 instance : IsCyclotomicExtension {N} ℚ (cycloField N) := by
-  -- `cycloGalGroup N` is the group that fixes the field generated by the `N`-th roots of unity.
-  have h_fix : cycloGalGroup N = _root_.fixingSubgroup Gal(New.Ω/ℚ)
-      (adjoin ℚ {b : New.Ω | ∃ n ∈ ({N} : Set ℕ), n ≠ 0 ∧ b ^ n = 1} : Set New.Ω) := by
+  obtain ⟨ζ, hζ⟩ : ∃ ζ : New.Ω, IsPrimitiveRoot ζ N := prim
+  have h_char : cyclotomicCharMod (Γ := Gal(New.Ω/ℚ)) New.Ω N = hζ.autToPow ℚ := by
     ext g
-    -- both sides say that `g` fixes the `N`-th roots of unity
-    simp only [_root_.mem_fixingSubgroup_iff, SetLike.mem_coe, forall_mem_adjoin_smul_eq_self_iff]
-    -- `using!`: `cyclotomicCharMod_eq_iff` writes `g • ζ`, which simp does not turn into the goal's
-    -- `g ζ`
-    simpa [ne] using! cyclotomicCharMod_eq_iff (g := g) (a := 1)
-  rw [cycloField, h_fix, fixedFieldOf_fixingSubgroup]
-  exact isCyclotomicExtension_adjoin_of_exists_isPrimitiveRoot _ _ _ (by simp [prim])
+    exact congrArg Units.val (hζ.autToPow_eq_modularCyclotomicCharacter N ℚ g).symm
+  -- `cycloGalGroup N` fixes the field generated by the `N`-th roots of unity.
+  rw [cycloField, cycloGalGroup, h_char, ← hζ.fixingSubgroup_adjoin_nth_roots_eq_ker_autToPow]
+  change IsCyclotomicExtension {N} ℚ
+    (IntermediateField.fixedField (adjoin ℚ {b : New.Ω | b ^ N = 1}).fixingSubgroup)
+  rw [InfiniteGalois.fixedField_fixingSubgroup]
+  exact hζ.isCyclotomicExtension_adjoin_nth_roots
 
 /-- For a natural number `N ≠ 0` and the Galois group of `New.Ω` (ℚ̄, an algebraically closed field
 of characteristic `0`) over `ℚ`, the character modulo `N` is surjective. -/
 lemma cyclotomicCharMod_surjective :
-    Surjective (cyclotomicCharMod (Γ := Gal(New.Ω/ℚ)) New.Ω N) := by
-  -- The image has as many elements as the index of the kernel, which is the degree `φ(N)` of the
-  -- cyclotomic field that the kernel fixes.
-  refine range_eq_top.mp (eq_top_of_card_eq _ ?_)
-  rw [← index_ker, ← finrank_fixedFieldOf, Rat.finrank N]
-  simp
+    Surjective (cyclotomicCharMod (Γ := Gal(New.Ω/ℚ)) New.Ω N) :=
+  TauCeti.modularCyclotomicCharacter_surjective_of_irreducible
+    (HasEnoughRootsOfUnity.natCard_rootsOfUnity New.Ω N)
+    (Polynomial.cyclotomic.irreducible_rat (NeZero.pos N))
 
 end New
 

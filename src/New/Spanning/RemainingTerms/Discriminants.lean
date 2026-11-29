@@ -1,8 +1,11 @@
 module
 
 import Mathlib.Algebra.Order.Star.Real
+import TauCeti.RingTheory.DedekindDomain.FiniteAdeleRing.FiniteIndexIdeal
 import TauCeti.LinearAlgebra.Matrix.Range
 import TauCeti.LinearAlgebra.Submodule.Prod.Index
+public import TauCeti.LinearAlgebra.Submodule.Zeta
+import TauCeti.NumberTheory.NumberField.CMField.AdelicLattice
 import TauCeti.RingTheory.Ideal.Norm.AbsNorm
 public import Lib.SiegelWeil.Mass
 public import New.Spanning.RemainingTerms.SiegelLemma
@@ -20,8 +23,8 @@ their discriminants; and a bound for the sum of a negative power of the index ov
 of finite index.
 
 The bound for the sum over sublattices is a consequence of Hey's formula for the zeta function of a
-lattice. Here it is proved directly, by induction on the rank, over any
-commutative ring whose ideals of finite index are principal.
+lattice. Here we use Tau Ceti's bound, proved by induction on the rank over any ring whose
+left ideals of finite index are principal.
 
 The formula that compares the discriminant of `L ∩ W` with that of the dual lattice in `W^⊥` is
 `New.Filling.jacobi_perp_discriminant`, stated for Gram determinants.
@@ -39,19 +42,10 @@ section SubmoduleZeta
 
 variable {R N N' : Type*} [CommRing R] [AddCommGroup N] [Module R N] [AddCommGroup N'] [Module R N']
 
-variable (R N) in
-/-- The sum of `[N : M] ^ (-s)` over the submodules `M` of finite index in `N`. -/
-def submoduleZeta (s : ℕ) : ℝ≥0∞ :=
-  ∑' M : {M : Submodule R N // M.cardQuot ≠ 0}, (M.val.cardQuot : ℝ≥0∞)⁻¹ ^ s
-
 /-- The index of the preimage of `M` under `f` is the index of `M ⊓ range f` in the range of `f`. -/
 lemma cardQuot_comap (f : N →ₗ[R] N') (M : Submodule R N') :
     (M.comap f).cardQuot = M.toAddSubgroup.relIndex (LinearMap.range f).toAddSubgroup :=
   M.toAddSubgroup.index_comap f.toAddMonoidHom
-
-lemma submoduleZeta_anti {s t : ℕ} (hst : s ≤ t) : submoduleZeta R N t ≤ submoduleZeta R N s := by
-  refine tsum_le_tsum fun M ↦ pow_le_pow_of_le_one zero_le ?_ hst
-  exact ENNReal.inv_le_one.2 (Nat.one_le_cast.2 (Nat.pos_of_ne_zero M.property))
 
 /-- The sum of `[range f : M] ^ (-s)` over the submodules `M` of finite index in the range of a
 linear map `f` is at most the same sum over the submodules of finite index in its domain. -/
@@ -70,103 +64,8 @@ lemma tsum_relIndex_range_le_submoduleZeta (f : N →ₗ[R] N') (s : ℕ) :
     simpa [Submodule.map_comap_eq_self, h₁_le, h₂_le] using congrArg (Submodule.map f) h_comap
   calc _ = ∑' M, ((pull M).val.cardQuot : ℝ≥0∞)⁻¹ ^ s :=
         tsum_congr fun M ↦ by simp only [pull, cardQuot_comap]
-    _ ≤ submoduleZeta R N s := tsum_comp_le_tsum_of_injective h_inj fun M ↦
-      (M.val.cardQuot : ℝ≥0∞)⁻¹ ^ s
-
-/-- If `N` maps onto `N'`, then the sum of `[N' : M] ^ (-s)` over the submodules `M` of finite
-index in `N'` is at most the same sum for `N`. -/
-lemma submoduleZeta_le_of_surjective {f : N →ₗ[R] N'} (hf : Function.Surjective f) (s : ℕ) :
-    submoduleZeta R N' s ≤ submoduleZeta R N s := by
-  let pull (M : {M : Submodule R N' // M.cardQuot ≠ 0}) : {M : Submodule R N // M.cardQuot ≠ 0} :=
-    ⟨M.val.comap f,
-      (Submodule.cardQuot_comap_of_surjective hf M.val).trans_ne M.property⟩
-  have h_inj : Function.Injective pull := fun M₁ M₂ h_eq ↦
-    Subtype.ext (Submodule.comap_injective_of_surjective hf (congrArg Subtype.val h_eq))
-  calc _ = ∑' M, ((pull M).val.cardQuot : ℝ≥0∞)⁻¹ ^ s :=
-        tsum_congr fun M ↦ by simp only [pull, Submodule.cardQuot_comap_of_surjective hf]
-    _ ≤ submoduleZeta R N s :=
+    _ ≤ submoduleZeta R N s := submoduleZeta_def R N s ▸
       tsum_comp_le_tsum_of_injective h_inj fun M ↦ (M.val.cardQuot : ℝ≥0∞)⁻¹ ^ s
-
-/-- For a submodule `M` of finite index in `N`, the sum of `[N : M] ^ (-(s + 1))` over the classes
-modulo `M` is `[N : M] ^ (-s)`. -/
-lemma tsum_quotient_cardQuot_inv_pow {M : Submodule R N} (hM : M.cardQuot ≠ 0) (s : ℕ) :
-    ∑' _ : N ⧸ M, (M.cardQuot : ℝ≥0∞)⁻¹ ^ (s + 1) = (M.cardQuot : ℝ≥0∞)⁻¹ ^ s := by
-  have : Finite (N ⧸ M) := Nat.finite_of_card_ne_zero hM
-  have h_card : (ENat.card (N ⧸ M) : ℝ≥0∞) = M.cardQuot := by
-    rw [ENat.card_eq_coe_natCard, Submodule.cardQuot_apply, ENat.toENNReal_coe]
-  rw [ENNReal.tsum_const, h_card, pow_succ', ← mul_assoc,
-    ENNReal.mul_inv_cancel (Nat.cast_ne_zero.2 hM) (natCast_ne_top _), one_mul]
-
-/-- Write `ζ_X(s) = submoduleZeta R X s` for the sum of `[X : M] ^ (-s)` over the submodules `M` of
-finite index in an `R`-module `X`. If the ideals of finite index of `R` are principal, then
-`ζ_{R × N}(s + 1) ≤ ζ_R(s + 1) * ζ_N(s)`. -/
-lemma submoduleZeta_prod_le (h_principal : ∀ I : Ideal R, I.cardQuot ≠ 0 → I.IsPrincipal) (s : ℕ) :
-    submoduleZeta R (R × N) (s + 1) ≤ submoduleZeta R R (s + 1) * submoduleZeta R N s := by
-  -- A submodule `M` is determined by the ideal `I = (g)` of its first coordinates, by its
-  -- intersection `M'` with `N`, and by the class modulo `M'` of some `n` with `(g, n) ∈ M`.
-  -- There are `[N : M']` classes, and `[R × N : M] = [R : I] [N : M']`.
-  have h_generator (I : {I : Submodule R R // I.cardQuot ≠ 0}) : ∃ g : R, I.val = R ∙ g :=
-    (h_principal I.val I.property).principal
-  choose gen h_gen using h_generator
-  let Data : Type _ := Σ (_ : {I : Submodule R R // I.cardQuot ≠ 0})
-    (M' : {M' : Submodule R N // M'.cardQuot ≠ 0}), N ⧸ M'.val
-  let build : Data → Submodule R (R × N) := fun ⟨I, M', c⟩ ↦
-    R ∙ (gen I, c.out) ⊔ M'.val.map (.inr R R N)
-  let weight : Data → ℝ≥0∞ := fun ⟨I, M', _⟩ ↦
-    (I.val.cardQuot : ℝ≥0∞)⁻¹ ^ (s + 1) * (M'.val.cardQuot : ℝ≥0∞)⁻¹ ^ (s + 1)
-  have h_data (M : {M : Submodule R (R × N) // M.cardQuot ≠ 0}) :
-      ∃ d : Data, build d = M.val ∧ weight d = (M.val.cardQuot : ℝ≥0∞)⁻¹ ^ (s + 1) := by
-    have h_index : M.val.cardQuot =
-        (M.val.map (.fst R R N)).cardQuot * (M.val.comap (.inr R R N)).cardQuot :=
-      Submodule.cardQuot_eq_cardQuot_map_fst_mul_cardQuot_comap_inr M.val
-    obtain ⟨hI, hM'⟩ := mul_ne_zero_iff.1 (h_index.symm.trans_ne M.property)
-    let I : {I : Submodule R R // I.cardQuot ≠ 0} := ⟨M.val.map (.fst R R N), hI⟩
-    obtain ⟨⟨g, n⟩, hn, hg⟩ : gen I ∈ M.val.map (.fst R R N) :=
-      (h_gen I).ge (Submodule.mem_span_singleton_self _)
-    let M' : {M' : Submodule R N // M'.cardQuot ≠ 0} := ⟨M.val.comap (.inr R R N), hM'⟩
-    let c : N ⧸ M'.val := Submodule.Quotient.mk n
-    have h_congr : c.out - n ∈ M'.val := (Submodule.Quotient.eq _).1 c.out_eq
-    have h_mem : (gen I, c.out) ∈ M.val := by simpa [← hg] using M.val.add_mem hn h_congr
-    have h_span : M.val = build ⟨I, M', c⟩ :=
-      Submodule.eq_span_singleton_sup_map_inr h_mem (h_gen I)
-    refine ⟨⟨I, M', c⟩, h_span.symm, ?_⟩
-    rw [h_index, Nat.cast_mul, ENNReal.mul_inv (.inr (natCast_ne_top _)) (.inl (natCast_ne_top _)),
-      mul_pow]
-  choose data h_build h_weight using h_data
-  have h_inj : Function.Injective data := fun M₁ M₂ h_eq ↦
-    Subtype.ext (by rw [← h_build, h_eq, h_build])
-  -- Summing over the classes modulo `M'` lowers the exponent of `[N : M']` by one.
-  have h_classes (M' : {M' : Submodule R N // M'.cardQuot ≠ 0}) :
-      ∑' _ : N ⧸ M'.val, (M'.val.cardQuot : ℝ≥0∞)⁻¹ ^ (s + 1) = (M'.val.cardQuot : ℝ≥0∞)⁻¹ ^ s :=
-    tsum_quotient_cardQuot_inv_pow M'.property s
-  calc submoduleZeta R (R × N) (s + 1)
-    _ = ∑' M, weight (data M) := tsum_congr fun M ↦ (h_weight M).symm
-    _ ≤ ∑' d, weight d := tsum_comp_le_tsum_of_injective h_inj weight
-    _ = submoduleZeta R R (s + 1) * submoduleZeta R N s := by
-      simp only [Data, weight, tsum_sigma', ENNReal.tsum_mul_left, ENNReal.tsum_mul_right,
-        submoduleZeta, h_classes]
-
-/-- If the ideals of finite index of `R` are principal, then the sum of `[R ^ r : M] ^ (-(r + μ))`
-over the submodules `M` of finite index is at most the `r`th power of the sum of `[R : I] ^ (-μ)`
-over the ideals `I` of finite index. -/
-lemma submoduleZeta_pi_le (h_principal : ∀ I : Ideal R, I.cardQuot ≠ 0 → I.IsPrincipal)
-    (r μ : ℕ) : submoduleZeta R (Fin r → R) (r + μ) ≤ submoduleZeta R R μ ^ r := by
-  induction r with
-  | zero =>
-    let top : {M : Submodule R (Fin 0 → R) // M.cardQuot ≠ 0} := ⟨⊤, by simp⟩
-    rw [submoduleZeta,
-      tsum_eq_single top fun M hM ↦ absurd (Subtype.ext (Subsingleton.elim M.val top.val)) hM]
-    simp [top]
-  | succ r ih =>
-    calc submoduleZeta R (Fin (r + 1) → R) (r + 1 + μ)
-      _ ≤ submoduleZeta R (R × (Fin r → R)) (r + μ + 1) := by
-        rw [add_right_comm]
-        exact submoduleZeta_le_of_surjective (Fin.consLinearEquiv R fun _ ↦ R).surjective _
-      _ ≤ submoduleZeta R R (r + μ + 1) * submoduleZeta R (Fin r → R) (r + μ) :=
-        submoduleZeta_prod_le h_principal _
-      _ ≤ submoduleZeta R R μ * submoduleZeta R R μ ^ r :=
-        mul_le_mul' (submoduleZeta_anti (by omega)) ih
-      _ = submoduleZeta R R μ ^ (r + 1) := (pow_succ' _ r).symm
 
 end SubmoduleZeta
 
@@ -178,16 +77,6 @@ variable {A l m n : Type} [CommRing A] {R : Subring A} [Fintype m] [Fintype n]
 lemma colLattice_mul (B : Matrix l m A) (C : Matrix m n A) :
     colLattice R (B * C) = (colLattice R C).map (B.mulVecLin.restrictScalars R) := by
   rw [colLattice, colLattice, ← Submodule.map_comp, mulVecLin_mul, LinearMap.restrictScalars_comp]
-
-/-- If the lattice of the columns of `C` lies in that of the columns of `B`, then `C = B U` for
-some matrix `U` with entries in `R`. -/
-lemma exists_isIntMatrix_mul_eq {B : Matrix l m A} {C : Matrix l n A}
-    (h_le : colLattice R C ≤ colLattice R B) :
-    ∃ U : Matrix m n A, IsIntMatrix R U ∧ B * U = C := by
-  classical
-  have h_col (j : n) : ∃ v ∈ intVectors R m, B *ᵥ v = C.col j := h_le (col_mem_colLattice j)
-  choose v hv_int hv using h_col
-  exact ⟨(of v)ᵀ, fun i j ↦ hv_int j i, ext_col hv⟩
 
 /-- If `U` has entries in `R`, then the lattice of the columns of `B * U` lies in that of the
 columns of `B`. -/
@@ -239,27 +128,6 @@ lemma _root_.New.IsValuationPair.exists_square_colLattice_eq (hR : IsValuationPa
   · rw [← hY]
     exact colLattice_mul_le D fun i j ↦ hV_inv_int (.inl i) (.inr j)
 
-/-- If `R` is a valuation pair, that is, any `a`, `b` in `A` are `R`-multiples of `(1 - e) a + e b`
-for some idempotent `e` of `R`, then every finitely generated ideal of `R` is principal. -/
-lemma _root_.New.IsValuationPair.isBezout (hR : IsValuationPair R) : IsBezout R := by
-  refine IsBezout.iff_span_pair_isPrincipal.2 fun a b ↦ ?_
-  -- `a` and `b` are multiples of `a - e * (a - b)`, which lies in the ideal they generate
-  obtain ⟨e, -, h_le⟩ : ∃ e : R, e.val * e = e ∧
-      R ∙ a.val ⊔ R ∙ b.val ≤ R ∙ (a.val - e * (a.val - b.val)) :=
-    hR a b
-  have h_mem (c : R) (hc : c.val ∈ R ∙ (a - e * (a - b) : A)) : c ∈ R ∙ (a - e * (a - b)) := by
-    simpa [Submodule.mem_span_singleton, Subtype.ext_iff, Subring.smul_def] using hc
-  have ha' : a ∈ R ∙ (a - e * (a - b)) :=
-    h_mem a (h_le (Submodule.mem_sup_left (Submodule.mem_span_singleton_self _)))
-  have hb' : b ∈ R ∙ (a - e * (a - b)) :=
-    h_mem b (h_le (Submodule.mem_sup_right (Submodule.mem_span_singleton_self _)))
-  have ha : a ∈ Ideal.span {a, b} := Ideal.subset_span (by simp)
-  have hb : b ∈ Ideal.span {a, b} := Ideal.subset_span (by simp)
-  have h_gen : a - e * (a - b) ∈ Ideal.span {a, b} :=
-    sub_mem ha (Ideal.mul_mem_left _ e (sub_mem ha hb))
-  exact ⟨a - e * (a - b), le_antisymm (Ideal.span_le.2 (Set.pair_subset ha' hb'))
-    ((Submodule.span_singleton_le_iff_mem _ _).2 h_gen)⟩
-
 end Columns
 
 variable {E κ P : Type} [Field E] [NumberField E] [IsCMField E] [HasPrimitiveRoot5040 E] [Fintype κ]
@@ -289,9 +157,8 @@ omit [IsCMField E] [HasPrimitiveRoot5040 E] in
 `𝔸f E`, then `finAdeleMatrix x * a` (with `x` read over `𝔸f E`) has a left inverse over `𝔸f E`. -/
 lemma hasLeftInv_finAdeleMatrix_mul {x : Matrix κ (Fin r) E} (hx : HasLeftInv x)
     (a : GL (Fin r) (𝔸f E)) : HasLeftInv (finAdeleMatrix x * a.val) := by
-  obtain ⟨l, hl⟩ := hx.map (algebraMap E (𝔸f E))
-  refine ⟨a⁻¹.val * l, ?_⟩
-  rw [Matrix.mul_assoc, ← Matrix.mul_assoc l, hl, Matrix.one_mul, a.inv_mul]
+  exact Matrix.exists_mul_map_mul_eq_one_of_linearIndependent_col
+    (Matrix.mulVec_injective_iff.1 hx.injective_mulVec) a
 
 /-- Let `E` be a CM field with a primitive 5040th root of unity, `𝔸f E` its finite adeles and `Ô E`
 the integral ones. Let `B`, `C` be matrices over `𝔸f E` whose columns have the same `Ô E`-span, and
@@ -342,13 +209,8 @@ omit [HasPrimitiveRoot5040 E] in
 columns of `x` are independent over `E` (`x` has a left inverse), then their Gram determinant
 `det (xᴴ * x)` for the standard hermitian form is not zero. -/
 lemma det_gram_ne_zero {x : Matrix κ (Fin r) E} (hx : HasLeftInv x) : (xᴴ * x).det ≠ 0 := by
-  -- At a complex embedding the Gram matrix of independent vectors is positive definite.
-  obtain ⟨φ⟩ : Nonempty (E →+* ℂ) := inferInstance
-  have h_det : φ (xᴴ * x).det = ((x.map φ)ᴴ * x.map φ).det := by
-    rw [RingHom.map_det, RingHom.mapMatrix_apply, Matrix.map_mul, map_conjTranspose]
-  intro h_zero
-  rw [h_zero, map_zero] at h_det
-  exact (PosDef.conjTranspose_mul_self _ (hx.map φ).injective_mulVec).det_pos.ne h_det
+  exact NumberField.IsCMField.det_transpose_map_complexConj_mul_ne_zero
+    (Matrix.mulVec_injective_iff.1 hx.injective_mulVec)
 
 /-- Let `E` be a CM field with a primitive 5040th root of unity, `𝔸f E` its finite adeles and `Ô E`
 the integral ones. Let `L` be a lattice of rank `r` in `(𝔸f E) ^ κ`: the `Ô E`-span of the columns
@@ -537,10 +399,8 @@ rank `r`. -/
 lemma IsLatticeOfRank.map_of_hasLeftInv {L : Submodule (Ô E) (κ → 𝔸f E)}
     (hL : IsLatticeOfRank r L) {η : Matrix κ κ E} (hη : HasLeftInv η) :
     IsLatticeOfRank r (L.map ((finAdeleMatrix η).mulVecLin.restrictScalars (Ô E))) := by
-  obtain ⟨x, a, ⟨xInv, hxInv⟩, rfl⟩ := hL
-  obtain ⟨ηInv, hηInv⟩ := hη
-  refine ⟨η * x, a, ⟨xInv * ηInv, ?_⟩, (map_colLattice_finAdeleMatrix_mul η x a.val).symm⟩
-  rw [Matrix.mul_assoc, ← Matrix.mul_assoc ηInv, hηInv, Matrix.one_mul, hxInv]
+  obtain ⟨x, a, hx, rfl⟩ := hL
+  exact ⟨η * x, a, hη.mul hx, (map_colLattice_finAdeleMatrix_mul η x a.val).symm⟩
 
 /-- An isometry `η` of the standard hermitian form over `E` (`ηᴴ * η = 1`) keeps the discriminant
 of a lattice of rank `r`, that is, the square root of the generalised index of the Gram determinant
@@ -550,16 +410,15 @@ lemma IsLatticeOfRank.discriminant_map_of_unitary {L : Submodule (Ô E) (κ → 
     discriminant r (L.map ((finAdeleMatrix η).mulVecLin.restrictScalars (Ô E))) =
       discriminant r L := by
   -- The basis `x a` is moved to `(η x) a`, which has the same Gram matrix.
-  obtain ⟨x, a, ⟨xInv, hxInv⟩, rfl⟩ := hL
-  have h_inv : xInv * ηᴴ * (η * x) = 1 := by
-    rw [Matrix.mul_assoc, ← Matrix.mul_assoc ηᴴ, hη, Matrix.one_mul, hxInv]
+  obtain ⟨x, a, hx, rfl⟩ := hL
+  have h_inv : HasLeftInv (η * x) := HasLeftInv.mul ⟨ηᴴ, hη⟩ hx
   have hη_adelic : (finAdeleMatrix η)ᴴ * finAdeleMatrix η = 1 := by
     simp [← finAdeleMatrix_conjTranspose, ← Matrix.map_mul, hη]
   have h_gram : (finAdeleMatrix (η * x) * a.val)ᴴ * (finAdeleMatrix (η * x) * a.val) =
       (finAdeleMatrix x * a.val)ᴴ * (finAdeleMatrix x * a.val) := by
     simp [Matrix.mul_assoc, ← Matrix.mul_assoc (finAdeleMatrix η)ᴴ, hη_adelic]
-  rw [map_colLattice_finAdeleMatrix_mul, discriminant_colLattice ⟨xInv * ηᴴ, h_inv⟩,
-    discriminant_colLattice ⟨xInv, hxInv⟩, h_gram]
+  rw [map_colLattice_finAdeleMatrix_mul, discriminant_colLattice h_inv,
+    discriminant_colLattice hx, h_gram]
 
 /-- An isometry `η` of the standard hermitian form over `E` (`ηᴴ * η = 1`) maps a lattice of rank
 `r` to a lattice of rank `r` with the same discriminant. -/
@@ -639,45 +498,19 @@ lemma IsLatticeOfRank.exists_eq_colLattice_sublatticeBasis_mul {L : Submodule (�
       colLattice (Ô E) ((sublatticeBasis h_left_inv W).val * A.val) = L ∧
       discriminant r L = sublatticeDiscriminant h_left_inv W * genIndex A.val.det := by
   classical
-  -- Let `x a` be a basis of `L`, and `S = y b` the basis of the saturated lattice of the span `W`
-  -- of `x`. Then `x = y T` with `T` invertible, and `A = b⁻¹ T a`.
+  -- Take the rational column space of a basis of the lattice.
   obtain ⟨x, a, hx, rfl⟩ := hL
   obtain ⟨W, hW⟩ : ∃ W : Submodule E (κ → E), colSpan x = W := ⟨colSpan x, rfl⟩
   obtain rfl : finrank E W = r := by
     rw [← hW, LinearMap.finrank_range_of_inj hx.injective_mulVec, Module.finrank_fin_fun]
-  obtain ⟨y, b, -, hy_span, h_basis⟩ := exists_sublatticeBasis_eq_finAdeleMatrix_mul h_left_inv W
-  set S : Matrix κ (Fin (finrank E W)) (𝔸f E) := (sublatticeBasis h_left_inv W).val with hS
-  obtain ⟨T, hT : y * T = x⟩ := exists_mul_eq_of_range_le fun i ↦
-    hy_span.ge (hW.le ⟨Pi.single i 1, x.mulVec_single_one i⟩)
-  let ⟨xInv, hxInv⟩ := hx
-  have hT_unit : IsUnit T := .of_mul_eq_one_right (xInv * y) (by rw [Matrix.mul_assoc, hT, hxInv])
-  let A : GL (Fin (finrank E W)) (𝔸f E) :=
-    b⁻¹ * GeneralLinearGroup.map (algebraMap E (𝔸f E)) hT_unit.unit * a
-  have hA : S * A.val = finAdeleMatrix x * a.val := by simp [h_basis, ← hT, A, Matrix.mul_assoc]
-  -- `A` is integral: it is an integral left inverse of `H S` times the integral matrix `H (x a)`.
-  have hA_int : IsIntMatrix (Ô E) A.val := by
-    obtain ⟨p, hp_int, hp : p * (H * S) = 1⟩ :=
-      (isPrimitiveMatrix_mul_sublatticeBasis h_left_inv W).right
-    have h_int : IsIntMatrix (Ô E) (p * (H * (finAdeleMatrix x * a.val))) :=
-      hp_int.mul (colLattice_le_preimageLattice_iff.1 h_le)
-    rwa [← hA, ← Matrix.mul_assoc H, ← Matrix.mul_assoc p, hp, Matrix.one_mul] at h_int
-  refine ⟨W, A, rfl, hA_int, by rw [← hS, hA], ?_⟩
-  rw [discriminant_colLattice hx, ← hA, sqrt_genIndex_det_gram_mul, sublatticeDiscriminant, ← hS]
+  obtain ⟨A, hA_int, hA⟩ := exists_integral_sublatticeBasis_factor h_left_inv hW.le
+    (det_gram_ne_zero hx) a (colLattice_le_preimageLattice_iff.1 h_le)
+  refine ⟨W, A, rfl, hA_int, by rw [← hA], ?_⟩
+  rw [discriminant_colLattice hx, hA, sqrt_genIndex_det_gram_mul, sublatticeDiscriminant]
 
 end Saturated
 
-/-- Let `E` be a CM field with a primitive 5040th root of unity. Every ideal of finite index in the
-ring `Ô E` of integral finite adeles is principal. -/
-lemma isPrincipal_of_cardQuot_ne_zero (I : Ideal (Ô E)) (hI : I.cardQuot ≠ 0) : I.IsPrincipal := by
-  -- `I` contains its index, a non-zero integer, so it is generated by an ideal of `𝓞 E`.
-  have h_mem : algebraMap (𝓞 E) (Ô E) I.cardQuot ∈ I := by
-    simpa [Submodule.cardQuot] using AddSubgroup.nsmul_index_mem I.toAddSubgroup 1
-  have h_fg : I.FG := by
-    rw [← map_under_Ô (Nat.cast_ne_zero.2 hI) h_mem]
-    exact Ideal.FG.map (IsNoetherian.noetherian _) _
-  exact (IsAdelic.isValuationPair.isBezout (R := Ô E)).isPrincipal_of_FG I h_fg
-
-omit [Fintype κ] [DecidableEq κ] in
+omit [Fintype κ] [DecidableEq κ] [IsCMField E] [HasPrimitiveRoot5040 E] in
 /-- For an adelic matrix `B` with `r` columns, the sum of `[L : M] ^ (-(r + μ))` over the submodules
 `M` of finite index in the span `L = colLattice (Ô E) B` of its columns is at most `ζ(μ) ^ r`, where
 `ζ(μ) = idealZeta (Ô E) μ` is the sum of `[Ô : I] ^ (-μ)` over the ideals `I` of finite index. -/
@@ -686,11 +519,12 @@ lemma tsum_submoduleIndex_colLattice_inv_pow_le (B : Matrix κ (Fin r) (𝔸f E)
         submoduleIndex M (colLattice (Ô E) B) ≠ 0},
       (submoduleIndex M.val (colLattice (Ô E) B) : ℝ≥0∞)⁻¹ ^ (r + μ) ≤ idealZeta (Ô E) μ ^ r := by
   obtain ⟨f, hf⟩ := exists_range_eq_colLattice (R := Ô E) B
-  rw [← hf, show idealZeta (Ô E) μ = submoduleZeta (Ô E) (Ô E) μ from rfl]
+  rw [← hf, show idealZeta (Ô E) μ = submoduleZeta (Ô E) (Ô E) μ from (submoduleZeta_def ..).symm]
   exact (tsum_relIndex_range_le_submoduleZeta f (r + μ)).trans
-    (submoduleZeta_pi_le isPrincipal_of_cardQuot_ne_zero r μ)
+    (submoduleZeta_pi_le (fun _ ↦
+      IsDedekindDomain.FiniteAdeleRing.isPrincipal_of_cardQuot_ne_zero (R := 𝓞 E) (K := E)) r μ)
 
-omit [DecidableEq κ] in
+omit [DecidableEq κ] [IsCMField E] [HasPrimitiveRoot5040 E] in
 /-- For a lattice `L` of rank `r`, the sum of `[L : M] ^ (-(r + μ))` over the sublattices `M` of
 finite index is at most `ζ(μ) ^ r`, where `ζ(μ) = idealZeta (Ô E) μ` is the sum of
 `[Ô : I] ^ (-μ)` over the ideals `I` of finite index in `Ô`. (Hey's formula would give the sum

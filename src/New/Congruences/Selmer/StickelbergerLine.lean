@@ -95,12 +95,6 @@ section Valuation
 
 variable {ℓ : ℕ} [ThePrime ℓ] {a b c : PadicAlgCl ℓ} {M : ℝ≥0∞}
 
-/-- The ultrametric inequality for the valuation `v = ellVal` of `ℚ̄_ℓ`. -/
-lemma le_ellVal_add (ha : M ≤ ellVal a) (hb : M ≤ ellVal b) : M ≤ ellVal (a + b) := by
-  obtain h | h := le_max_iff.1 (IsUltrametricDist.norm_add_le_max a b)
-  · exact ha.trans (ellVal_le_ellVal h)
-  · exact hb.trans (ellVal_le_ellVal h)
-
 lemma ellVal_eq_of_lt_ellVal_sub (h_lt : ellVal b < ellVal (a - b)) : ellVal a = ellVal b := by
   have h_norm : ‖a - b‖ < ‖b‖ := lt_of_not_ge fun h_le ↦ h_lt.not_ge (ellVal_le_ellVal h_le)
   refine ellVal_congr_norm ?_

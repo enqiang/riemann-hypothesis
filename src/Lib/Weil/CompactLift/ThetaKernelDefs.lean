@@ -53,9 +53,8 @@ lemma coeff_aeval_smul_X {σ : Type*} (Q : MvPolynomial σ ℂ) (t : ℂ) (m : �
   induction Q using MvPolynomial.induction_on' with
   | monomial u r =>
     have h_mon : (monomial u r).aeval (fun x ↦ t • X x) = t ^ u.degree • monomial u r := by
-      rw [aeval_monomial, monomial_eq]
-      simp [Finsupp.prod, smul_pow, prod_smul, prod_pow_eq_pow_sum, Finsupp.degree_apply,
-        -prod_X_pow_eq_monomial]
+      simpa [aeval_X_left_apply, Pi.smul_def] using
+        (isHomogeneous_monomial r rfl).aeval_smul t (X (R := ℂ))
     classical
     rw [h_mon]
     by_cases h : u = m <;> simp [h]
@@ -66,11 +65,7 @@ any `t ≠ 0` multiplies it by `t ^ d`. -/
 lemma isHomogeneous_iff_aeval_smul_X {σ : Type*} {Q : MvPolynomial σ ℂ} {d : ℕ} :
     Q.IsHomogeneous d ↔ ∀ t : ℂ, t ≠ 0 → Q.aeval (fun x : σ ↦ t • X x) = t ^ d • Q := by
   refine ⟨fun hQ t _ ↦ ?_, fun hQ m hm ↦ ?_⟩
-  · ext m
-    rw [coeff_aeval_smul_X, AddMonoidAlgebra.coeff_smul_apply, smul_eq_mul]
-    by_cases h : m.degree = d
-    · rw [h]
-    · simp [hQ.coeff_eq_zero h]
+  · simpa [aeval_X_left_apply, Pi.smul_def] using hQ.aeval_smul t (X (R := ℂ))
   · -- Compare the coefficients at `m` for `t = 2`.
     have h_pow : (2 : ℂ) ^ m.degree = 2 ^ d := mul_right_cancel₀ hm <| by
       rw [← coeff_aeval_smul_X, hQ 2 two_ne_zero, AddMonoidAlgebra.coeff_smul_apply, smul_eq_mul]
@@ -227,11 +222,12 @@ lemma coe_map_conj_inv_eq_transpose (u : USign (1 : n → ℤˣ)) :
   ext i j
   simp [h_inv]
 
+omit [DecidableEq n] [DecidableEq n'] in
 /-- For a covector A, a vector ξ and a power series F, A paired with the Schur jet matrix of F
 applied to ξ is the jet of F along the polynomial Aᵀ S_κ(z) ξ. -/
 lemma dotProduct_schurJet_mulVec (A : WeylIndex n' κ → ℂ) (ξ : WeylIndex n κ → ℂ)
     (F : MvPowerSeries (InfinitePlace E × n' × n) ℂ) :
-    A ⬝ᵥ schurJet κ F *ᵥ ξ = jet ℂ (schurCoeffPoly A ξ) F := by
+    A ⬝ᵥ schurJet κ F *ᵥ ξ = jetPairing (schurCoeffPoly A ξ) F := by
   simp [schurCoeffPoly, schurJet, dotProduct, mulVec, C_mul', mul_comm]
 
 /-- Assume `IsLiftWeight n n' κ eb e`, i.e. the weight `(κ, e)` of rank `n` goes up to rank `n'`
@@ -242,7 +238,7 @@ lemma map_schurJet (hκ : IsLiftWeight n n' κ eb e) {R S : Type} [CommRing R] [
     (i' : WeylIndex n' κ) (i : WeylIndex n κ) (φ : R →+* S)
     (F : MvPowerSeries (InfinitePlace E × n' × n) R) :
     φ (schurJet κ F i' i) = schurJet κ (F.map φ) i' i := by
-  simp [schurJet, map_jet, map_schur hκ.1]
+  simp [schurJet, map_jetPairing, map_schur hκ.1]
 
 /-- Under `IsLiftWeight n n' κ eb e`, evaluating `schurCoeffPoly A ξ` at z gives Aᵀ S_κ(z) ξ, for
 the matrices z_τ with entries z(τ, b, c). -/

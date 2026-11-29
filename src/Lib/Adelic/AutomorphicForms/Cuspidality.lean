@@ -4,6 +4,7 @@ import Mathlib.Algebra.Order.Star.Int
 import Mathlib.Algebra.Order.Star.Real
 import Mathlib.MeasureTheory.Integral.CompactlySupported
 import Mathlib.RingTheory.PicardGroup
+import TauCeti.LinearAlgebra.Matrix.Rank
 import TauCeti.Topology.Algebra.Group.Units
 import TauCeti.Topology.Instances.Matrix
 public import Lib.Adelic.AutomorphicForms.UnipotentRadical
@@ -17,7 +18,6 @@ import Lib.Adelic.Unitary.WeakApproximation
 import Lib.DiscreteSeries.FlenstedJensen.PsiKTypes
 import Lib.General.Analysis.GaussianIntegral
 import Lib.General.Analysis.MeanValueAndTaylor
-import Lib.Weil.Unramified.HeckeGL
 
 /-!
 # Cuspidality bounds, unipotent reduction, rapid decay and finite dimension of forms
@@ -761,8 +761,6 @@ lemma exists_norm_sub_le_half (he : IsCuspKernel B e) (j : ℕ) : ∃ δ₀ : �
     _ ≤ (c ^ j)⁻¹ / 2 * (C * c ^ j) := by grw [h_translate (h_near.trans inf_le_left)]
     _ = C / 2 := by field_simp
 
--- Keeps definitional checks from unfolding the finite sums.
-seal Finset.univ in
 /-- Rapid decay in a cusp. For a cusp kernel `e` and `j ≥ 0` there is `δ₀ > 0` with the following
 property. Let `J` be a level, `W` a space, and let `A ≠ 0` be a rational isotropic subspace of it,
 spanned by the columns of `X`, with `N_A g ⊆ (Γ ∩ N_A) g Z_δ J` (`New.Space.RadicalCovered`; `N_A`
@@ -839,6 +837,19 @@ theorem exists_cuspFrame_of_height [Nonempty n] (J : OpenSubgroup (Gf E n)) :
       _ = (δ / c) ^ Fintype.card n := by simp [div_pow, hδ, height, field]
   obtain ⟨A, h_cover⟩ := (V.move g).exists_cuspFrame (absNorm_mem _) hM hδ_pos hδ_le h_short
   exact ⟨A, fun u hu ↦ (h_cover u hu).imp fun γ ⟨hγ, h_inf, h_fin⟩ ↦ ⟨hγ, h_inf, hMJ h_fin⟩⟩
+
+/-- For a fixed open subgroup, either the height is at most a uniform threshold `κ`, or there is
+a cusp frame of size `0 < δ ≤ 1` with covered radical and `δ ^ card n * height = κ`. -/
+theorem exists_height_le_or_cuspFrame [Nonempty n] (J : OpenSubgroup (Gf E n)) :
+    ∃ κ : ℝ, 0 < κ ∧ ∀ (V : Space E n s) (g : G E s), V.height g ≤ κ ∨
+      ∃ δ ∈ Set.Ioc (0 : ℝ) 1, δ ^ Fintype.card n * V.height g = κ ∧
+        ∃ A : (V.move g).CuspFrame δ, (V.move g).RadicalCovered A.isotropicCols δ J := by
+  obtain ⟨κ, hκ, h_cusp⟩ := exists_cuspFrame_of_height (s := s) J
+  refine ⟨κ, hκ, fun V g ↦ ?_⟩
+  obtain ⟨δ, hδ, h_scale, h_frame⟩ := h_cusp V g
+  rcases le_total 1 δ with h_large | h_small
+  · exact .inl (h_scale ▸ le_mul_of_one_le_left (V.height_pos g).le (one_le_pow₀ h_large))
+  · exact .inr ⟨δ, ⟨hδ, h_small⟩, h_scale, h_frame h_small⟩
 
 /-- Forms of a fixed level decay uniformly against every power of the height. Let `e` be a cusp
 kernel of order `B` (a minimal idempotent on `G_∞` with ‖x‖^(B+1) e(x) integrable, ‖x‖^B e(x)

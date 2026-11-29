@@ -45,9 +45,10 @@ Notions from other files:
 
 ## Implementation notes
 
-Several declarations are preceded by `seal Abelian.Ext Abelian.Ext.instAddCommGroup in`. Sealing
-the Ext groups and their group structure makes unification compare Ext groups by their arguments
-instead of unfolding them into the derived category, which is slow.
+`exists_move_kernel_of_eq_imp_eq` is preceded by
+`seal TorsionCoeff.mulClass Abelian.Ext Abelian.Ext.instAddCommGroup in`. Sealing the product
+`mulClass`, the Ext groups and their group structure makes unification compare them by their
+arguments instead of unfolding them into the derived category, which is slow.
 
 ## Relation to the literature
 
@@ -137,7 +138,6 @@ lemma zerosEquiv_extendToZeros (x : TotalH (abCoker (ℓ • 𝟙 (g ⋙ relFree
     I.zerosEquiv Θ q (I.extendToZeros Θ q x) = pullbackAlong (I.atSectionMod q) x :=
   (I.zerosEquiv Θ q).apply_symm_apply _
 
-seal Abelian.Ext Abelian.Ext.instAddCommGroup in
 /-- Let `I` be a family of ideals on the points of a functor `X` on tests, `q` a section of `X`
 along `g`, `Θ` a theory along `g`, `φ : C' ⥤ C` a functor, `K` a theory along `φ ⋙ g`, and `b` a
 class in the total Ext group from `φ ⋙ Θ.functor` to `K.functor`. Write `R` for the map
@@ -383,7 +383,6 @@ lemma map_restrictAlong_restrictAlong :
       TotalH.map (restrictAlong (ψ ⋙ φ)) x :=
   TotalH.map_map (restrictAlong φ) (restrictAlong ψ) x
 
-seal Abelian.Ext Abelian.Ext.instAddCommGroup in
 /-- Restriction to the points of `X` passes through a product of classes `M.etaAt (b j)` factor by
 factor. -/
 lemma map_foldr_etaAt {X : C ⥤ Type 1} {J : Type*}
@@ -400,7 +399,6 @@ lemma map_foldr_etaAt {X : C ⥤ Type 1} {J : Type*}
 
 variable (h : M.HasLineFormula) {φ} {M' : TorsionCoeff (φ ⋙ g)} (β : φ ⋙ M.functor ⟶ M'.functor)
 
-seal CategoryTheory.Abelian.Ext CategoryTheory.Abelian.Ext.instAddCommGroup in
 /-- Restriction along `φ` followed by the product with a class `T` from `M.functor` restricted along
 `φ` to `M'.functor` commutes with the two maps `x ↦ x · 1` and `x ↦ x · η` to the cohomology over
 the points of the line. -/
@@ -447,7 +445,6 @@ lemma lineBasis_naturality (T : TotalH ((restrictAlong φ).obj M.functor) M'.fun
 
 namespace TorsionCoeff.HasLineFormula
 
-seal Abelian.Ext Abelian.Ext.instAddCommGroup in
 /-- If the comparison `(φ, β)` has universal points along `u : Y' ⟶ φ ⋙ Y`, the projective line
 formula holds for `M` at `ℤ[Y]` (each class from ℤ[Y] over the points of ℙ¹ is a·1 + b·η for unique
 a, b from the base) if and only if it holds for `M'` at `ℤ[Y']`. -/
@@ -504,7 +501,6 @@ lemma integrate_naturality (hM' : M'.HasLineFormula) {T : AbFunctor C'}
   rw [← h_fam w]
   simp [integrate]
 
-seal Abelian.Ext Abelian.Ext.instAddCommGroup in
 /-- The integral over the line of `y · (η + ξ)`, with η here the class `M.cupClass` placed in degree
 2 (η in `M.lineBasis`), is `y`, for `y` and `ξ` pulled back from the base. -/
 lemma integrate_mul_cupClass (y : TotalH S M.functor) (ξ : TotalH M.functor M.functor) :
@@ -606,7 +602,6 @@ def LineStage.consTautologicalPoint (t : LineStage A d) : LineStage A (d + 1) wh
       funext (cases f.map_val (congrFun (t.points.property
         ((elementsProj (projLineAlong t.toTestOver)).map f))))⟩
 
-seal Abelian.Ext Abelian.Ext.instAddCommGroup in
 /-- Integrating out the first parameter of r: pull back to the points of P¹, apply r with the
 tautological point as first parameter, and integrate over the line. -/
 def NaturalOp.integrate (r : NaturalOp (d + 1) N N') : NaturalOp d N N' where
@@ -647,7 +642,6 @@ finite. -/
 def IsFiniteLerayHirsch (N : AbFunctor (TestOver A)) : Prop :=
   IsLerayHirschBasis D.comparison N ∧ Finite (TotalH N (locConstAlong (𝟭 (TestOver A))))
 
-seal Abelian.Ext Abelian.Ext.instAddCommGroup in
 /-- `D.IsFiniteLerayHirsch` is a closed class (`IsClosedClass`): it holds for zero functors, and in
 a short exact sequence `0 → X₁ → X₂ → X₃ → 0` with `D.IsFiniteLerayHirsch X₁` it holds for `X₂` if
 and only if for `X₃`. -/
@@ -677,7 +671,6 @@ lemma isClosedClass_isFiniteLerayHirsch : IsClosedClass D.IsFiniteLerayHirsch :=
       exact finite_of_exact h_exact_mid
   exact h_bij_iff.and h_fin_iff
 
-seal Abelian.Ext Abelian.Ext.instAddCommGroup in
 /-- In a short exact sequence `0 → X₁ → X₂ → X₃ → 0` of functors on tests over `A`, if
 `D.IsFiniteLerayHirsch` holds for `X₂` and `X₃`, it holds for `X₁`. -/
 lemma isFiniteLerayHirsch_of_shortExact {X : ShortComplex (AbFunctor (TestOver A))}
@@ -700,7 +693,6 @@ lemma isFiniteLerayHirsch_of_shortExact {X : ShortComplex (AbFunctor (TestOver A
         (isLerayHirschBasis_iff_allBijective_truncMap.mp h_bij₃) (n + 1)
   exact ⟨isLerayHirschBasis_iff_allBijective_truncMap.mpr h_trunc₁, h_fin₁⟩
 
-seal Abelian.Ext Abelian.Ext.instAddCommGroup in
 /-- Let `α : N ⟶ N'` be a map of functors on tests over `A` such that, for every functor `g` from a
 category `C` to tests over `A` and every functor `F` on `C` with Zariski descent along `g`,
 pull-back along `α` (restricted along `g`) is a bijection of total Ext groups into `F`
@@ -722,7 +714,6 @@ lemma isFiniteLerayHirsch_iff_of_isCohomEquiv (α : N ⟶ N')
       (mapRange_bijective _ _ h_const) h_D
   exact (h_bij_iff.and h_const.finite_iff).symm
 
-seal Abelian.Ext Abelian.Ext.instAddCommGroup in
 /-- `D.IsFiniteLerayHirsch` passes to retracts by natural operations. Let `N` have flat values,
 write `N / ℓ` for `abCoker (ℓ • 𝟙 N)`, and let `r i : N / ℓ → N'` and `ρ i : N' → N` be operations
 without parameters (`NaturalOp 0`). If `∑ i, ρ i (r i x)` is always the pull-back of `x` along
@@ -813,7 +804,6 @@ lemma isFiniteLerayHirsch_of_retract [HasFlatValues N] (r : ι → NaturalOp 0 (
 
 /-! ### Pairs in a power of the projective line -/
 
-seal Abelian.Ext Abelian.Ext.instAddCommGroup in
 /-- `D.IsFiniteLerayHirsch` passes from `N` to `ℤ[(ℙ¹)^m]/ℤ[U]`, `U = I.topPoints`, given classes
 `β i` from it to `N`, operations `T i` with `d` parameters in `ℙ¹` from its quotient by `ℓ` to `N`,
 and `σ` sending parameters to coordinates, such that (`h_sum_eq_foldr`) for every stage `t` with
@@ -865,20 +855,20 @@ lemma isFiniteLerayHirsch_of_integrate_params (β : ι → TotalH (relFreeAb I.t
         (.homClass (𝟙 _)) y
     have h_proj :
         r (pullbackAlong (t.toTestOver.whiskerLeft (abCoker.π _)) x) =
-          pullbackAlong ((elementsProj X ⋙ t.toTestOver).whiskerLeft (abCoker.π _)) (r x) :=
+          pullbackAlong ((elementsProj X ⋙ t.toTestOver).whiskerLeft (abCoker.π _)) (r x :) :=
       mapThenComp_comp map_homClass
     refine (isBijective_relFreeAb_tautologicalSection
       (I.topPoints.whisker t.toTestOver)).bijective_totalH.injective ?_
     -- After `r`, the left side is the sum of the operations at `t'` applied to `r x`.
     have h_sum_r :
-        r (∑ i, (ρ i).app t ((T i).app t x)) = ∑ i, (ρ i).app t' ((T i).app t' (r x)) := by
+        r (∑ i, (ρ i).app t ((T i).app t x)) = ∑ i, (ρ i).app t' ((T i).app t' (r x :)) := by
       rw [map_sum]
       exact Finset.sum_congr rfl fun i _ ↦ (h_nat (ρ i) _).trans (congrArg _ (h_nat (T i) x))
     change comp _ (r _) = comp _ (r _)
     refine (congrArg (comp _) h_sum_r).trans ?_
     refine Eq.trans ?_ (congrArg (comp _) h_proj).symm
     -- This is `h_sum_eq_foldr` at `t'` and the tautological section `a ↦ a.2` of `X`.
-    exact h_sum_eq_foldr t' ⟨fun a ↦ a.val, fun f ↦ f.map_val⟩ (r x)
+    exact h_sum_eq_foldr t' ⟨fun a ↦ a.val, fun f ↦ f.map_val⟩ (r x :)
   | succ d ih =>
     -- Apply the induction hypothesis to the integrated operations.
     refine ih (fun j ↦ σ j.succ) (fun i ↦ (T i).integrate) fun t q' w ↦ ?_
@@ -905,14 +895,33 @@ lemma isFiniteLerayHirsch_of_integrate_params (β : ι → TotalH (relFreeAb I.t
     simp only [map_comp_assoc, map_restrictAlong_restrictAlong, map_homClass,
       TorsionCoeff.map_etaAt_onElements, foldr_succ, foldr_eq_finRange_foldr] at h_sum_eq_foldr ⊢
     -- Restriction to the line passes through the fold factor by factor.
-    conv_rhs => erw [← map_add, ← map_add, map_foldr_etaAt, map_pullbackAlong]
+    conv_rhs =>
+      erw [← map_add, ← map_add, map_foldr_etaAt (X := projLineAlong t.toTestOver),
+        map_pullbackAlong (Φ := restrictAlong (elementsProj (projLineAlong t.toTestOver)))]
     -- The integrands agree by `h_sum_eq_foldr` over the points of the line, with the tautological
     -- point as first parameter.
     -- (`apply`: compares the statement with the goal once; `exact congrArg _ (…)` does it twice)
     refine congrArg _ ?_
     apply h_sum_eq_foldr t.consTautologicalPoint ((elementsProj _).sectionsPrecomp q')
 
-seal Abelian.Ext Abelian.Ext.instAddCommGroup in
+/-- Extending a class to the zeros of `I` at the section `t.points` and then pulling it back along
+the kernel `I.constToZeros` is the same as restricting the class to the section and pulling it back
+along `I.atSection t.points`. -/
+private lemma pullbackAlong_extendToZeros_eq
+    (t : LineStage A m)
+    (w : TotalH (t.toTestOver ⋙ abCoker (ℓ • 𝟙 (relFreeAb I.topPoints))) t.theory.functor) :
+    pullbackAlong ((sectionLift (X := ringOf (𝟭 (TestOver A)) ⋙ projLinePow (Fin m)) t.toTestOver
+        t.points).whiskerLeft (abCoker.π _))
+      (pullbackAlong ((sectionLift (X := ringOf (𝟭 (TestOver A)) ⋙ projLinePow (Fin m)) t.toTestOver
+        t.points).whiskerLeft I.constToZeros)
+        (I.extendToZeros t.theory t.points w)) =
+    pullbackAlong (I.atSection t.points)
+      (pullbackAlong (t.toTestOver.whiskerLeft (abCoker.π _)) w) := by
+  refine ((congrArg (pullbackAlong _) (I.zerosEquiv_extendToZeros t.theory t.points w)).trans
+    (pullbackAlong_pullbackAlong ..)).trans ?_
+  exact (pullbackAlong_pullbackAlong (f := I.atSection t.points)
+    (t.toTestOver.whiskerLeft (abCoker.π _)) w).symm
+
 /-- Let I be a compatible family of ideals on points of (P¹)^m, U the locus where I is the unit
 ideal, and Q = ℤ[(P¹)^m]/ℤ[U]. Let `θ i` be classes of degree `d i`, over the points of (P¹)^m, from
 N to the locally constant ℤ/ℓ-valued functions modulo those dying where I = 0 (`I.zerosCoeff`).
@@ -937,16 +946,8 @@ lemma isFiniteLerayHirsch_topPoints_of_surjective {J : Type*} {d : J → ℕ}
   let X := ringOf (𝟭 (TestOver A)) ⋙ projLinePow (Fin m)
   -- Pulled back along `I.constToZeros`, the extension of `w` is the restriction of `w` to `points`.
   have h_ext (t : LineStage A m)
-      (w : TotalH (t.toTestOver ⋙ abCoker (ℓ • 𝟙 (relFreeAb I.topPoints))) t.theory.functor) :
-      pullbackAlong ((sectionLift (X := X) t.toTestOver t.points).whiskerLeft (abCoker.π _))
-          (pullbackAlong ((sectionLift (X := X) t.toTestOver t.points).whiskerLeft I.constToZeros)
-            (I.extendToZeros t.theory t.points w)) =
-        pullbackAlong (I.atSection t.points)
-          (pullbackAlong (t.toTestOver.whiskerLeft (abCoker.π _)) w) := by
-    refine ((congrArg (pullbackAlong _) (I.zerosEquiv_extendToZeros t.theory t.points w)).trans
-      (pullbackAlong_pullbackAlong ..)).trans ?_
-    exact (pullbackAlong_pullbackAlong (f := I.atSection t.points)
-      (t.toTestOver.whiskerLeft (abCoker.π _)) w).symm
+      (w : TotalH (t.toTestOver ⋙ abCoker (ℓ • 𝟙 (relFreeAb I.topPoints))) t.theory.functor) :=
+    pullbackAlong_extendToZeros_eq (t := t) (w := w)
   let T (i : J) : NaturalOp m (abCoker (ℓ • 𝟙 (relFreeAb I.topPoints))) N :=
     { app t :=
         (comp (map (restrictAlong (sectionLift (X := X) t.toTestOver t.points)) (θ i).toTotalH

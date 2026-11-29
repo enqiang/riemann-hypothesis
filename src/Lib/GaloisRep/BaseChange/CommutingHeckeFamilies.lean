@@ -152,6 +152,7 @@ abbrev IsMatchingPairAbove :
   IsMatchingPair (adeleMap_star σ) (finrank E E') (idem (placesAbove E' S)) (kerCompNorm E' μ)
     (baseChangeGf : Gf E n → Gf E' n)
 
+/-- The base-change homomorphism `baseChangeGf` is continuous on finite adele groups. -/
 lemma continuous_baseChangeGf : Continuous (baseChangeGf : Gf E n → Gf E' n) := U.continuous_map
 
 /-- The component of the base change of `g` at `u` is the image of the component of `g` at the
@@ -160,6 +161,7 @@ lemma atPlace_baseChangeGf :
     (baseChangeGf g).atPlace u =
       GeneralLinearGroup.map (locMap (algebraMap E E') rfl) (g.atPlace (u.below E)) := rfl
 
+/-- Entry `(i, j)` of `g.atPlace w - 1` is entry `(i, j)` of `g - 1` evaluated at `w`. -/
 lemma atPlace_sub_one_apply (i j : n) : ((g.atPlace w).val - 1) i j = (g.val.val - 1) i j w := by
   aesop (add simp Matrix.one_apply)
 
@@ -167,6 +169,7 @@ variable {σ μ S g}
 
 /-! ### Integrality and supports -/
 
+/-- `placesAbove E' S` is stable under complex conjugation: `star u` lies in it iff `u` does. -/
 @[simp]
 lemma star_mem_placesAbove : star u ∈ placesAbove E' S ↔ u ∈ placesAbove E' S := by
   -- `star` exchanges the two parts of `S.conjClosure`.
@@ -594,8 +597,7 @@ lemma exists_remaining_places (H : ∀ w ∈ T, w ∉ S ∧ star w ∉ S)
     tauto
   have h_notMem_S (u : FinPlace E') (hu : u ∈ placesAbove E' T) : u ∉ placesAbove E' S := by
     rcases hu with hu | hu
-    · obtain ⟨h_not_S, h_star_not_S⟩ : u.below E ∉ S ∧ star (u.below E) ∉ S := H _ hu
-      exact not_or.2 ⟨h_not_S, h_star_not_S⟩
+    · exact not_or.2 (H _ hu)
     · obtain ⟨h_star_not_S, h_not_S⟩ :
           star (u.below E) ∉ S ∧ star (star (u.below E)) ∉ S := H _ hu
       rw [star_star] at h_not_S
@@ -605,9 +607,7 @@ lemma exists_remaining_places (H : ∀ w ∈ T, w ∉ S ∧ star w ∉ S)
       (congrArg (placesAbove E' T ∪ ·) (Set.ext fun u ↦ (h_mem_Y u).symm))
   refine ⟨Y, ?_, ?_, ?_, ?_, ?_⟩
   · refine DFunLike.ext _ _ fun u ↦ ?_
-    by_cases hu : u ∈ placesAbove E' T
-    · simp [h_mem_Y, hu]
-    · simp [hu]
+    by_cases hu : u ∈ placesAbove E' T <;> simp [h_mem_Y, hu]
   · intro g hg u hu
     obtain ⟨-, hu_T⟩ : u ∉ placesAbove E' S ∧ u ∉ placesAbove E' T := (h_mem_Y u).1 hu
     have hu_star : star u ∉ placesAbove E' T := by
@@ -620,9 +620,7 @@ lemma exists_remaining_places (H : ∀ w ∈ T, w ∉ S ∧ star w ∉ S)
     tauto
   · rw [← idem_compl, h_compl]
     refine DFunLike.ext _ _ fun u ↦ ?_
-    by_cases hu : u ∈ placesAbove E' T
-    · simp [h_mem_Y, hu]
-    · simp [idem_apply, hu]
+    by_cases hu : u ∈ placesAbove E' T <;> simp [idem_apply, h_mem_Y, hu]
   · have h_level : localLevel n (placesAbove E' T) K = localLevel n (placesAbove E' T) := by
       have hK (u : FinPlace E') (hu : u ∈ placesAbove E' T) : K u = localIntGL n u := by
         rcases hu with hu | hu

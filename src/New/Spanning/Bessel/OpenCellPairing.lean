@@ -11,7 +11,6 @@ import Lib.Cohomology.Etale.Basic
 import Lib.DiscreteSeries.Bessel.UnipotentHaarMeasure
 import Lib.DiscreteSeries.Bruhat.ComplexPlace
 import Lib.DiscreteSeries.Haar.TotalMass
-import Lib.Shimura.ComplexTheta.AppellHumbertData
 import New.Spanning.Bessel.OpenCellBound
 
 /-!
@@ -223,25 +222,20 @@ lemma hasCompactSupport_and_enorm_integral_piKernel_le (X : ι → BesselSystem 
         rw [h_translate, integral_sub (h_int .full) (h_int .cut), _root_.sub_sub_cancel]
       _ ≤ _ := eNorm_sub_le.trans (add_le_add h_full h_diff)
 
-/-- The matrix of the operator `W (y) ⊗ W (γ⁻¹ y)^*`, as a vector with the Hilbert–Schmidt norm.
-Here `W` is the tensor product, over a finite family `X` of Bessel systems, of the Bessel functions
-(`σ = .full`) or of their cuts (`σ = .cut`). It is the adjoint of `piKernel X σ γ⁻¹ y`, the matrix
-of `W (γ⁻¹ y) ⊗ W (y)^*`. -/
+/-- The pairing kernel evaluates `piKernel` at `γ⁻¹ * y`, giving the matrix of
+`W (y) ⊗ W (γ⁻¹ y)^*` with its Hilbert–Schmidt norm. Here `W` is the tensor product of the Bessel
+functions of the systems `X` for `σ = .full`, or of their cuts for `σ = .cut`. Equivalently,
+this matrix is the adjoint of `piKernel X σ γ⁻¹ y`. -/
 noncomputable def pairKernel (X : ι → BesselSystem 𝔰 b f) (σ : FullOrCut) (γ y : ι → 𝔰.G₁) :
     EuclideanSpace ℂ (((v : ι) → (X v).Index) × ((v : ι) → (X v).Index)) :=
-  WithLp.toLp 2 fun i ↦ ∏ v : ι, (X v).besselFn σ (y v) (i.1 v) * conj
-    ((X v).besselFn σ ((γ v)⁻¹ * y v) (i.2 v))
+  piKernel X σ γ (γ⁻¹ * y)
 
 /-- The passage to the adjoint (conjugate transpose) of a complex matrix indexed by `I × I`, a real
 linear isometry for the Hilbert–Schmidt norm. -/
 noncomputable def adjointIsometry (I : Type) [Fintype I] :
-    EuclideanSpace ℂ (I × I) →ₗᵢ[ℝ] EuclideanSpace ℂ (I × I) where
-  toFun x := WithLp.toLp 2 fun i ↦ conj (x i.swap)
-  map_add' x x' := by ext; simp
-  map_smul' r x := by ext; simp
-  norm_map' x := by
-    simpa [EuclideanSpace.norm_eq] using
-      congrArg (√·) ((Equiv.prodComm I I).sum_comp fun i ↦ ‖x i‖ ^ 2)
+    EuclideanSpace ℂ (I × I) →ₗᵢ[ℝ] EuclideanSpace ℂ (I × I) :=
+  ((LinearIsometryEquiv.piLpCongrLeft 2 ℝ ℂ (Equiv.prodComm I I)).trans
+    (LinearIsometryEquiv.piLpCongrRight 2 fun _ => Complex.conjLIE)).toLinearIsometry
 
 /-- **One pairing.** Let `X v` be Bessel systems with size parameter `b`, one for each place `v`,
 and `W`, `W♭` the tensor products of their Bessel functions and of their cuts. Let the frame Gram

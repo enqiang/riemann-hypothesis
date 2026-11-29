@@ -1,5 +1,7 @@
 module
 
+import TauCeti.AlgebraicGeometry.IdealSheaf.VanishingIdeal
+import TauCeti.AlgebraicGeometry.Morphisms.Separated
 public import Mathlib.AlgebraicGeometry.Noetherian
 import Mathlib.Algebra.GroupWithZero.Submonoid.CancelMulZero
 import Mathlib.AlgebraicGeometry.Morphisms.Immersion
@@ -90,11 +92,7 @@ lemma New.exists_reduced_closure {Z : Type} {X : Scheme}
     exists_lift_of_dense_preimage I.subschemeι (ξ z)
       (dense_indiscrete ⟨_, ⟨ξ z (closedPoint ℂ), subset_closure ⟨z, rfl⟩⟩, rfl⟩)
   choose e he using h_lift
-  -- On each affine chart the ideal is a vanishing ideal, hence radical.
-  have (U : I.subschemeCover.cover.I₀) : IsReduced (I.subschemeCover.cover.X U) :=
-    (affine_isReduced_iff _).2
-      ((Ideal.isRadical_iff_quotient_reduced _).1 (PrimeSpectrum.isRadical_vanishingIdeal _))
-  have h_red : IsReduced I.subscheme := IsReduced.of_openCover _ I.subschemeCover.cover
+  have h_red : IsReduced I.subscheme := isReduced_subscheme_vanishingIdeal _
   -- The image of a point of the subscheme lies in the closure of the images of the `e z`.
   have h_dense : IsDenseFamily e := by
     have h_pt (z : Z) (x : Spec (CommRingCat.of ℂ)) : I.subschemeι (e z x) = ξ z x := by
@@ -110,6 +108,18 @@ end ReducedClosure
 namespace New
 
 open CategoryTheory AlgebraicGeometry Limits Set Over LineBundle PointFn
+
+/-- A family of complex points is dense if each point of a dense family is a
+specialization of one of its points. -/
+lemma IsDenseFamily.of_specializes {Z W : Type} {X : Scheme}
+    {ξ : Z → (Spec (CommRingCat.of ℂ) ⟶ X)} (hξ : IsDenseFamily ξ)
+    {η : W → (Spec (CommRingCat.of ℂ) ⟶ X)}
+    (h : ∀ z, ∃ w, η w (IsLocalRing.closedPoint ℂ) ⤳ ξ z (IsLocalRing.closedPoint ℂ)) :
+    IsDenseFamily η := by
+  intro x
+  refine hξ.induction_on x isClosed_closure fun z ↦ ?_
+  obtain ⟨w, hw⟩ := h z
+  exact hw.mem_closed isClosed_closure (subset_closure (mem_range_self w))
 
 /-- A universally closed morphism `f : Y ⟶ X` is surjective if every point `ξ z` of a dense family
 of complex points of `X` lifts to a complex point `y z` of `Y`. -/
@@ -156,13 +166,13 @@ lemma hom_ext {Z : Type} {S : Scheme} {η : Z → (Spec (CommRingCat.of ℂ) ⟶
     [IsSeparated G.hom] {f g : X ⟶ G} (h_agree : ∀ z : Z, e z ≫ f = e z ≫ g) :
     f = g := by
   obtain ⟨h_red, h_dense⟩ := he
-  -- The equalizer `i` of `f` and `g` is a closed subscheme through which every `e z` factors, so it
-  -- is surjective onto `X`; a reduced source and a separated target then give `f = g`.
-  let i : (equalizer f g).left ⟶ X.left := (equalizer.ι f g).left
-  have : Surjective i := h_dense.surjective i (fun z ↦ (equalizer.lift (e z) (h_agree z)).left)
-    fun z ↦ by rw [← Over.comp_left, equalizer.lift_ι]
-  exact OverMorphism.ext (ext_of_isDominant_of_isSeparated G.hom (by simp) i
-    (by rw [← Over.comp_left, ← Over.comp_left, equalizer.condition]))
+  -- The ranges contain the dense family of images of the closed point of `Spec ℂ`.
+  have h_ranges : Dense (⋃ z, range (e z).left) := by
+    refine Dense.mono (range_subset_iff.2 ?_) h_dense
+    intro z
+    exact mem_iUnion.2 ⟨z, mem_range_self (IsLocalRing.closedPoint ℂ)⟩
+  exact OverMorphism.ext (ext_of_dense_iUnion_range_of_isSeparated G.hom (f.w.trans g.w.symm)
+    (fun z ↦ (e z).left) h_ranges (fun z ↦ congrArg Over.Hom.left (h_agree z)))
 
 /-- Let `e z`, `p z` be complex points of the `S`-schemes `X`, `G` over the same point `η z`, with
 `X` reduced and the `e z` dense. If a linear system `W` on `X` and a projective embedding `M` of
@@ -177,13 +187,10 @@ lemma exists_map_of_coords {Z ι : Type} {S : Scheme} {η : Z → (Spec (CommRin
     (he_coords : ∀ z : Z, W.IsHomogeneousCoords (e z).left (v z))
     (hp_coords : ∀ z : Z, M.IsHomogeneousCoords (p z).left (v z)) :
     ∃ d : X ⟶ G, (∀ z : Z, e z ≫ d = p z) ∧ M.pull d.left = W := by
-  -- `W` is the pull-back of the hyperplane bundle `H` along a map `f : X ⟶ ℙ × S` over `S`, and
-  -- `M` along a closed immersion `j : G ⟶ ℙ × S` over `S`.
-  let H : LineBundle (ProjSpace ι ⨯ S) ι := (ProjSpace.hyperplaneBundle ι).pull prod.fst
-  obtain ⟨f, hf_over, rfl⟩ : ∃ f : X.left ⟶ ProjSpace ι ⨯ S,
-      f ≫ prod.snd = X.hom ∧ H.pull f = W := hW.exists_hom_projSpace X.hom
-  obtain ⟨j, hj_closed, hj_over, rfl⟩ : ∃ j : G.left ⟶ ProjSpace ι ⨯ S,
-      IsClosedImmersion j ∧ j ≫ prod.snd = G.hom ∧ H.pull j = M := hM.exists_isClosedImmersion
+  -- `W` is the pull-back of the hyperplane bundle along a map `f : X ⟶ ℙ × S` over `S`, and `M`
+  -- along a closed immersion `j : G ⟶ ℙ × S` over `S`.
+  obtain ⟨f, hf_over, rfl⟩ := hW.exists_hom_projSpace X.hom
+  obtain ⟨j, hj_closed, hj_over, rfl⟩ := hM.exists_isClosedImmersion
   obtain ⟨h_red, h_dense⟩ := he
   -- Equal homogeneous coordinates give equal points of projective space.
   have h_pt (z : Z) : (p z).left ≫ j = (e z).left ≫ f :=
@@ -360,8 +367,7 @@ lemma New.exists_nnreal_valuation_le_comap_maximalIdeal {A : Type*} (K : Type*) 
   let e : MvPolynomial t A ≃+* (Algebra.adjoin A (range (Subtype.val : t → K))).toSubring :=
     ht.1.aevalEquiv.toRingEquiv
   obtain ⟨U, f, hf, h_centre⟩ := exists_valuationSubring_comap_maximalIdeal_eq e P
-  obtain ⟨q, ⟨⟨hq_prime, hPq⟩, hq_min⟩, hq_le⟩ :
-      ∃ q ∈ (P.map f).minimalPrimes, q ≤ maximalIdeal U :=
+  obtain ⟨q, ⟨⟨hq_prime, hPq⟩, hq_min⟩, hq_le⟩ :=
     exists_minimalPrimes_le (map_le_of_le_comap h_centre.ge)
   let V : ValuationSubring K := U.ofPrime q
   let g : MvPolynomial t A →+* V := (algebraMap U V).comp f
@@ -391,10 +397,8 @@ lemma New.exists_nnreal_valuation_le_comap_maximalIdeal {A : Type*} (K : Type*) 
       map_le_iff_le_comap.2 (hJ_eq.ge.trans_eq h_comap)
     exact hq_min ⟨hJ.comap _, hPJ⟩ hJq
   obtain ⟨v, hv⟩ := exists_nnreal_valuation V h_rank
-  refine ⟨v, ?_⟩
-  rw [hv]
-  refine ⟨g.comp C, fun a ↦ (hg (C a)).trans (aeval_C _ a), fun a ha ↦ ?_⟩
-  exact (under_maximalIdeal V q).ge (hPq (mem_map_of_mem f (mem_map_of_mem C ha)))
+  exact ⟨v, hv ▸ ⟨g.comp C, fun a ↦ (hg (C a)).trans (aeval_C _ a),
+    fun a ha ↦ (under_maximalIdeal V q).ge (hPq (mem_map_of_mem f (mem_map_of_mem C ha)))⟩⟩
 
 /-- Let `S` be a locally noetherian scheme with finitely many complex points `η i` whose images are
 dense. For every point `s` of `S` there are an index `i`, a valuation `v` of `ℂ` with values in
@@ -412,17 +416,11 @@ lemma New.exists_valuative_arc_of_isDenseFamily {S : Scheme} {ι : Type} [IsLoca
     simpa [← iUnion_singleton_eq_range, ← specializes_iff_mem_closure] using hη s
   let O : CommRingCat := S.presheaf.stalk s
   let θ : O ⟶ of ℂ := S.presheaf.stalkSpecializes h_spec ≫ stalkClosedPointTo (η i)
-  obtain ⟨W, hW, hW_local⟩ : ∃ (W : ValuationSubring ℂ) (hW : ∀ a : O, θ.hom a ∈ W.toSubring),
-      IsLocalHom (θ.hom.codRestrict W.toSubring hW) := exists_factor_valuationRing θ.hom
+  obtain ⟨W, hW, hW_local⟩ := exists_factor_valuationRing θ.hom
   let : Algebra O W := (θ.hom.codRestrict W hW).toAlgebra
   have : IsLocalHom (algebraMap O W) := hW_local
-  obtain ⟨A, x, p, hA, hp, h_max_le⟩ : ∃ (A : Subalgebra O W) (x : A) (p : Ideal A),
-      IsNoetherianRing A ∧ p ∈ (span {x} : Ideal A).minimalPrimes ∧
-        maximalIdeal O ≤ p.comap (algebraMap O A) :=
-    exists_subalgebra_minimalPrimes_span_singleton O W
-  obtain ⟨v, ψ, hψ, hp_le⟩ : ∃ (v : Valuation ℂ NNReal) (ψ : A →+* v.valuationSubring),
-      (∀ a : A, (ψ a : ℂ) = algebraMap A ℂ a) ∧ p ≤ (maximalIdeal v.valuationSubring).comap ψ :=
-    exists_nnreal_valuation_le_comap_maximalIdeal ℂ hp
+  obtain ⟨A, x, p, hA, hp, h_max_le⟩ := exists_subalgebra_minimalPrimes_span_singleton O W
+  obtain ⟨v, ψ, hψ, hp_le⟩ := exists_nnreal_valuation_le_comap_maximalIdeal ℂ hp
   -- The arc is `Spec V → Spec O → S`, with `V` the ring of `v`.
   let φ : O →+* v.valuationSubring := ψ.comp (algebraMap O A)
   have hφ : ofHom φ ≫ ofHom v.valuationSubring.subtype = θ :=
@@ -432,8 +430,8 @@ lemma New.exists_valuative_arc_of_isDenseFamily {S : Scheme} {ι : Type} [IsLoca
   · -- `φ` is local, so the closed point goes to the closed point.
     have h_local : maximalIdeal O ≤ (maximalIdeal v.valuationSubring).comap φ :=
       fun y hy ↦ hp_le (h_max_le hy)
-    have h_closed : Spec.map (ofHom φ) (closedPoint (of v.valuationSubring)) = closedPoint O :=
-      PrimeSpectrum.ext ((maximalIdeal.isMaximal O).eq_of_le (IsPrime.ne_top') h_local).symm
-    exact (congrArg (S.fromSpecStalk s) h_closed).trans fromSpecStalk_closedPoint
+    -- in `local_hom_tfae`, item 4 (`maximalIdeal ≤ comap`) implies item 1 (`IsLocalHom`)
+    have : IsLocalHom φ := ((local_hom_tfae φ).out 4 1).1 h_local
+    exact (congrArg (S.fromSpecStalk s) Spec_closedPoint).trans fromSpecStalk_closedPoint
 
 end ArcExistence

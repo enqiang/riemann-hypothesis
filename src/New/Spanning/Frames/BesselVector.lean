@@ -136,7 +136,7 @@ theorem IntegralPlace.extendedBesselChar_besselS_mul {x y u : T.G} {g : Aˣ} (hx
   · rw [extendedBesselChar_eq_zero hy, mul_zero, extendedBesselChar_eq_zero]
     rintro ⟨v, hv, hvxy⟩
     exact hy ⟨x⁻¹ * (v * u⁻¹) * x,
-      by simpa using (besselS_le_normalizer_besselU (inv_mem hx) _).1 (mul_mem hv (inv_mem hu)),
+      (besselS_le_normalizer_besselU (inv_mem hx) _).1 (mul_mem hv (inv_mem hu)),
       by simpa [mul_assoc] using mul_mem (inv_mem hux) hvxy⟩
 
 /-- The function χ_g = `extendedBesselChar g` is invariant under right translation by the principal
@@ -261,8 +261,6 @@ theorem PlaceData.exists_mem_congruenceSubgroup_of_inner_ne_zero (Z : F.Intermed
 theorem PlaceData.IntermediateGroup.isOpen : Z.val.IsOpen :=
   isOpen_mono Z.prop.1 unitaryLevel_open_compact.1
 
--- Keeps definitional checks from unfolding the finite sums.
-seal Finset.sum in
 /-- Let K(g) ≤ Z ≤ K, with K(g) = `F.congruenceSubgroup`. For `y` in `Z` there is exactly one coset
 `c` of K(g) in `Z` whose chosen representative `c.out` satisfies `y * c.out⁻¹ ∈ K(g)`. -/
 theorem PlaceData.IntermediateGroup.exists_forall_mul_inv_mem_congruenceSubgroup_iff_eq
@@ -272,7 +270,7 @@ theorem PlaceData.IntermediateGroup.exists_forall_mul_inv_mem_congruenceSubgroup
   refine ⟨⟦⟨y, hy⟩⟧, fun c ↦ Iff.symm ?_⟩
   calc c = ⟦⟨y, hy⟩⟧ ↔ rightRel (F.congruenceSubgroup.subgroupOf Z) c.out ⟨y, hy⟩ :=
          Quotient.eq_mk_iff_out
-    _ ↔ ⟨y, hy⟩ * c.out⁻¹ ∈ F.congruenceSubgroup.subgroupOf Z.val := rightRel_apply
+    _ ↔ ⟨y, hy⟩ * c.out⁻¹ ∈ F.congruenceSubgroup.subgroupOf Z.val := by rw [rightRel_apply]
     _ ↔ y * c.out.val⁻¹ ∈ F.congruenceSubgroup := mem_subgroupOf
 
 /-- The inverse modulus of a unit `u` is its generalised index `genIndex u` (the inverse of the
@@ -647,7 +645,7 @@ theorem enorm_integral_extendedBesselChar_eq_enorm_mul :
     calc
       _ = ∫ z : T.G, f z ∂(ν ∗ₘ θ) := by rw [← integral_indicator Z.isOpen.measurableSet, h_conv]
       _ = ∫ y : T.G, ∫ u : T.G, f (u * y) ∂ν ∂θ :=
-        (integral_mconv h_int).trans (integral_integral_swap (h_int.comp_measurable measurable_mul))
+        integral_mconv_symm h_int
       _ = ∫ y : T.G, F.unipotentMass.toReal * ⟪Z.besselVector y, Z.besselVector (y * x)⟫_ℂ ∂θ := by
         simp only [unipotentMass_mul_inner_besselVector Z, f, ν]
       _ = F.unipotentMass.toReal * F.partialCorrelation 0 (frameCorrelation Z.besselVector 1) 1

@@ -1,5 +1,6 @@
 module
 
+import TauCeti.Analysis.InnerProductSpace.HilbertSchmidt.NearIsometry
 public import Aesop.BuiltinRules
 public import Mathlib.Analysis.CStarAlgebra.Module.Constructions
 public import Mathlib.Order.CompletePartialOrder
@@ -7,9 +8,8 @@ import Mathlib.Algebra.Order.Star.Int
 import Mathlib.Algebra.Order.Star.Real
 import Mathlib.Analysis.InnerProductSpace.Trace
 import Mathlib.RingTheory.Coalgebra.CoassocSimps
+public import TauCeti.LinearAlgebra.Spreading
 public import Lib.Speed
-import Lib.PadicComparison.Descent.TestCategory
-import Lib.Shimura.Uniformisation.HolomorphicFamilies
 import New.Spanning.SecondMoment.PositiveType
 
 /-!
@@ -24,9 +24,9 @@ Then a few translates `s pr₀ B` span almost all of `T₀`. In this file `‖A�
 * `New.hilbertSchmidtNorm`, `New.IsNearIsometry`: the Hilbert–Schmidt norm, and the first
   hypothesis.
 * `New.isSpread_of_second_moment`: for any subspace `W` of `T₀`, the preimage of `W` under some
-  translate `s pr₀ B` is small, in terms of the share of `W` in `T₀` (`New.IsSpread`).
-* `New.IsSpread.exists_few_le_finrank_iSup_range`: a logarithm times `dim T₀ / dim S` translates
-  span almost all of `T₀`.
+  translate `s pr₀ B` is small, in terms of the share of `W` in `T₀` (`TauCeti.IsSpread`).
+* `TauCeti.IsSpread.exists_card_mul_finrank_le_and_le_finrank_biSup_range`: a logarithm times
+  `dim T₀ / dim S` translates span almost all of `T₀`.
 
 ## Relation to the literature
 
@@ -41,21 +41,6 @@ open Module LinearMap Finset
 open scoped InnerProductSpace
 
 namespace New
-
-section Spread
-
-open Submodule
-
-variable {Θ V : Type} [AddCommGroup V] [Module ℂ V]
-
-/-- The maps `B s` spread: for every subspace `F` of `W`, with share `α` of the dimension, the
-preimage of `F` under one of them has dimension at most `((1 + α) / 2 + η) dim V`. The share is the
-quotient of the two values of `finrank`, so it is `0` if `finrank W = 0`. -/
-def IsSpread {W : Type*} [AddCommMonoid W] [Module ℂ W] (B : Θ → V →ₗ[ℂ] W) (η : ℝ) : Prop :=
-  ∀ F : Submodule ℂ W, let α : ℝ := finrank ℂ F / finrank ℂ W
-  ∃ s : Θ, finrank ℂ (comap (B s) F) ≤ ((1 + α) / 2 + η) * finrank ℂ V
-
-end Spread
 
 section HilbertSchmidt
 
@@ -78,6 +63,7 @@ noncomputable def hilbertSchmidtVector : (S →ₗ[ℂ] T) →ₗ[ℂ] PiLp 2 fu
 noncomputable def hilbertSchmidtNorm (A : S →ₗ[ℂ] T) : ℝ := ‖hilbertSchmidtVector A‖
 
 omit [FiniteDimensional ℂ T] in
+/-- The Hilbert–Schmidt norm is nonnegative. -/
 lemma hilbertSchmidtNorm_nonneg (A : S →ₗ[ℂ] T) : 0 ≤ hilbertSchmidtNorm A := norm_nonneg _
 
 /-- The inner product of `hilbertSchmidtVector A` and `hilbertSchmidtVector B`, the vectors of the
@@ -88,6 +74,7 @@ lemma inner_hilbertSchmidtVector (A B : S →ₗ[ℂ] T) :
   rw [trace_eq_sum_inner _ (stdOrthonormalBasis ℂ S), PiLp.inner_apply]
   exact sum_congr rfl fun i _ ↦ (adjoint_inner_right A _ _).symm
 
+/-- The square of the Hilbert–Schmidt norm of `A`, as a complex number, is the trace of `A* A`. -/
 lemma hilbertSchmidtNorm_sq_eq_trace (A : S →ₗ[ℂ] T) :
     ((hilbertSchmidtNorm A ^ 2 : ℝ) : ℂ) = trace ℂ S (A.adjoint ∘ₗ A) := by
   simp [← inner_hilbertSchmidtVector, hilbertSchmidtNorm, inner_self_eq_norm_sq_to_K]
@@ -101,6 +88,16 @@ lemma hilbertSchmidtNorm_sq_eq_sum {ι : Type} [Fintype ι] (b : OrthonormalBasi
   rw [hilbertSchmidtNorm_sq_eq_trace, trace_eq_sum_inner _ b, ofReal_sum]
   simp [inner_self_eq_norm_sq_to_K, adjoint_inner_right]
 
+/-- The Hilbert–Schmidt norm of a continuous linear map, viewed as a linear map, agrees with
+its Hilbert–Schmidt norm as a continuous linear map. -/
+private lemma hilbertSchmidtNorm_toLinearMap (A : S →L[ℂ] T) :
+    hilbertSchmidtNorm A.toLinearMap = A.hilbertSchmidtNorm := by
+  rw [← sq_eq_sq₀ (hilbertSchmidtNorm_nonneg _)
+    (ContinuousLinearMap.hilbertSchmidtNorm_nonneg _),
+    hilbertSchmidtNorm_sq_eq_sum (stdOrthonormalBasis ℂ S),
+    ContinuousLinearMap.sq_hilbertSchmidtNorm_eq_sum _ (stdOrthonormalBasis ℂ S)]
+  rfl
+
 /-- The squared Hilbert–Schmidt norm is the sum of the squared moduli of the matrix entries. -/
 lemma hilbertSchmidtNorm_sq_eq_sum_entries {ι κ : Type} [Fintype ι] [Fintype κ]
     (b : OrthonormalBasis ι ℂ S) (c : OrthonormalBasis κ ℂ T) (A : S →ₗ[ℂ] T) :
@@ -108,6 +105,7 @@ lemma hilbertSchmidtNorm_sq_eq_sum_entries {ι κ : Type} [Fintype ι] [Fintype 
   rw [hilbertSchmidtNorm_sq_eq_sum b, sum_comm]
   exact sum_congr rfl fun i _ ↦ (c.sum_sq_norm_inner_left _).symm
 
+/-- A linear map and its adjoint have the same Hilbert–Schmidt norm. -/
 lemma hilbertSchmidtNorm_adjoint (A : S →ₗ[ℂ] T) :
     hilbertSchmidtNorm A.adjoint = hilbertSchmidtNorm A := by
   rw [← sq_eq_sq₀ (hilbertSchmidtNorm_nonneg _) (hilbertSchmidtNorm_nonneg _), ← ofReal_inj,
@@ -126,9 +124,11 @@ lemma hilbertSchmidtNorm_le_of_norm_le {A : S →ₗ[ℂ] T} {B : S →ₗ[ℂ] 
 /-- The orthogonal projection onto a subspace, as the linear map under `starProjection`. -/
 noncomputable def orthoProj (U : Submodule ℂ S) : S →ₗ[ℂ] S := U.starProjection
 
+/-- The orthogonal projection onto a subspace is self-adjoint. -/
 lemma adjoint_orthoProj (U : Submodule ℂ S) : (orthoProj U).adjoint = orthoProj U :=
   U.starProjection_isSymmetric.adjoint_eq
 
+/-- The orthogonal projection onto a subspace is idempotent. -/
 lemma orthoProj_comp_self (U : Submodule ℂ S) : orthoProj U ∘ₗ orthoProj U = orthoProj U :=
   LinearMap.ext fun x ↦ Submodule.starProjection_eq_self_iff.2 (U.starProjection_apply_mem x)
 
@@ -141,6 +141,8 @@ lemma hilbertSchmidtNorm_orthoProj_sq (U : Submodule ℂ S) :
   rw [hilbertSchmidtNorm_sq_eq_trace, adjoint_orthoProj, orthoProj_comp_self, h_proj.trace,
     ofReal_natCast]
 
+/-- Composing a linear map `A` with the orthogonal projection onto a subspace `U` does not
+increase its Hilbert–Schmidt norm. -/
 lemma hilbertSchmidtNorm_comp_orthoProj_le (A : S →ₗ[ℂ] T) (U : Submodule ℂ S) :
     hilbertSchmidtNorm (A ∘ₗ orthoProj U) ≤ hilbertSchmidtNorm A := by
   rw [← hilbertSchmidtNorm_adjoint (A ∘ₗ orthoProj U), ← hilbertSchmidtNorm_adjoint A, adjoint_comp,
@@ -164,39 +166,23 @@ its squared Hilbert–Schmidt norm `‖A pr_U‖²` is at least `dim U - ε dim 
 def IsNearIsometry (A : S →ₗ[ℂ] T) (ε : ℝ) : Prop :=
   ∀ U : Submodule ℂ S, finrank ℂ U - ε * finrank ℂ S ≤ hilbertSchmidtNorm (A ∘ₗ orthoProj U) ^ 2
 
+/-- For a continuous linear map `A`, being a near isometry with the error `ε` as a linear map
+is equivalent to being one as a continuous linear map. -/
+private lemma isNearIsometry_toLinearMap (A : S →L[ℂ] T) (ε : ℝ) :
+    IsNearIsometry A.toLinearMap ε ↔ A.IsNearIsometry ε := by
+  simp only [IsNearIsometry, ContinuousLinearMap.isNearIsometry_iff,
+    ← hilbertSchmidtNorm_toLinearMap, ContinuousLinearMap.toLinearMap_comp, orthoProj]
+
 /-- If the squared Hilbert–Schmidt norm of `A* A - 1` is at most `ε² dim S`, then
 `IsNearIsometry A ε`: on every subspace `U` the squared Hilbert–Schmidt norm of `A` is at least
 `dim U - ε dim S`. -/
 lemma isNearIsometry_of_hilbertSchmidtNorm_le {A : S →ₗ[ℂ] T} {ε : ℝ} (hε : 0 ≤ ε)
     (h_defect : hilbertSchmidtNorm (A.adjoint ∘ₗ A - 1) ^ 2 ≤ ε ^ 2 * finrank ℂ S) :
       IsNearIsometry A ε := by
-  intro U
-  set p : S →ₗ[ℂ] S := orthoProj U
-  have h_norm : hilbertSchmidtNorm (A ∘ₗ p) ^ 2 = re ⟪hilbertSchmidtVector p,
-    hilbertSchmidtVector (A.adjoint ∘ₗ A)⟫_ℂ := by
-    rw [← hilbertSchmidtNorm_adjoint, adjoint_comp, adjoint_orthoProj,
-      hilbertSchmidtNorm_orthoProj_comp_sq,
-      adjoint_adjoint]
-  have h_dim : (finrank ℂ U : ℝ) = re ⟪hilbertSchmidtVector p,
-    hilbertSchmidtVector (1 : S →ₗ[ℂ] S)⟫_ℂ := by
-    simpa [hilbertSchmidtNorm_orthoProj_sq, End.one_eq_id] using
-      hilbertSchmidtNorm_orthoProj_comp_sq U (1 : S →ₗ[ℂ] S)
-  have h_diff : hilbertSchmidtNorm (A ∘ₗ p) ^ 2 - finrank ℂ U =
-      re ⟪hilbertSchmidtVector p, hilbertSchmidtVector (A.adjoint ∘ₗ A - 1)⟫_ℂ := by
-    rw [map_sub, inner_sub_right, sub_re, h_norm, h_dim]
-  have h_bound : hilbertSchmidtNorm p * hilbertSchmidtNorm (A.adjoint ∘ₗ A - 1) ≤ ε * finrank ℂ
-    S := by
-    refine (abs_le_of_sq_le_sq' ?_ (by positivity)).2
-    calc (hilbertSchmidtNorm p * hilbertSchmidtNorm (A.adjoint ∘ₗ A - 1)) ^ 2
-        ≤ finrank ℂ S * (ε ^ 2 * finrank ℂ S) := by
-          rw [mul_pow, hilbertSchmidtNorm_orthoProj_sq]
-          gcongr
-          exact U.finrank_le
-      _ = (ε * finrank ℂ S) ^ 2 := by ring
-  have h_cs : |re ⟪hilbertSchmidtVector p,
-    hilbertSchmidtVector (A.adjoint ∘ₗ A - 1)⟫_ℂ| ≤ ε * finrank ℂ S :=
-    (abs_re_le_norm _).trans ((norm_inner_le_norm _ _).trans h_bound)
-  linarith [(abs_le.1 h_cs).1]
+  apply (isNearIsometry_toLinearMap A.toContinuousLinearMap ε).mpr
+  apply ContinuousLinearMap.isNearIsometry_of_sq_hilbertSchmidtNorm_le hε
+  simpa [← hilbertSchmidtNorm_toLinearMap, ← ContinuousLinearMap.adjoint_toLinearMap]
+    using h_defect
 
 omit [FiniteDimensional ℂ T] in
 /-- A near isometry with the error `ε` is one with any larger error. -/
@@ -215,36 +201,17 @@ lemma IsNearIsometry.finrank_range_pos [Nontrivial S] {pr₀ : T →ₗ[ℂ] T} 
   have h_pos : (0 : ℝ) < finrank ℂ S := by exact_mod_cast finrank_pos
   nlinarith
 
-omit [FiniteDimensional ℂ T] in
-/-- An orthogonal projection `pr` splits `y` orthogonally: `‖y‖² = ‖pr y‖² + ‖(1 - pr) y‖²`. -/
-lemma norm_sq_eq_add_of_isSymmetricProjection {pr : T →ₗ[ℂ] T} (hpr : pr.IsSymmetricProjection)
-    (y : T) : ‖y‖ ^ 2 = ‖pr y‖ ^ 2 + ‖(1 - pr) y‖ ^ 2 := by
-  have h_orth : ⟪pr y, (1 - pr) y⟫_ℂ = 0 := by
-    rw [hpr.isSymmetric, ← mul_apply_eq_comp, hpr.isIdempotentElem.mul_one_sub_self,
-      LinearMap.zero_apply, inner_zero_right]
-  simpa [sq] using norm_add_sq_eq_norm_sq_add_norm_sq_of_inner_eq_zero _ _ h_orth
-
 /-- For an orthogonal projection `p` and any `q`: in squared Hilbert–Schmidt norm, the part
 `(1 - p q) A` that `p q` misses is at most the sum of the parts that `p` and `q` miss. -/
 lemma hilbertSchmidtNorm_one_sub_mul_comp_sq_le {p : T →ₗ[ℂ] T} (hp : p.IsSymmetricProjection)
     (q : T →ₗ[ℂ] T) (A : S →ₗ[ℂ] T) : hilbertSchmidtNorm ((1 - p * q) ∘ₗ A) ^ 2 ≤
       hilbertSchmidtNorm ((1 - p) ∘ₗ A) ^ 2 + hilbertSchmidtNorm ((1 - q) ∘ₗ A) ^ 2 := by
-  simp only [hilbertSchmidtNorm_sq_eq_sum (stdOrthonormalBasis ℂ S), ← sum_add_distrib, comp_apply]
-  refine sum_le_sum fun i _ ↦ ?_
-  -- The inequality holds for the value `y` of `A` at each basis vector.
-  generalize A (stdOrthonormalBasis ℂ S i) = y
-  -- Split `1 - p q` into the orthogonal parts `p (1 - q)` and `1 - p`.
-  have h_range : p * (1 - p * q) = p * (1 - q) := by
-    simp [mul_sub, ← mul_assoc, hp.isIdempotentElem.eq]
-  have h_ker : (1 - p) * (1 - p * q) = 1 - p := by
-    simp [mul_sub, ← mul_assoc, hp.isIdempotentElem.one_sub_mul_self]
-  have h_split : ‖(1 - p * q) y‖ ^ 2 = ‖p ((1 - q) y)‖ ^ 2 + ‖(1 - p) y‖ ^ 2 := by
-    rw [norm_sq_eq_add_of_isSymmetricProjection hp, ← mul_apply_eq_comp,
-      ← mul_apply_eq_comp (1 - p), h_range, h_ker, mul_apply_eq_comp]
-  have h_contract : ‖p ((1 - q) y)‖ ^ 2 ≤ ‖(1 - q) y‖ ^ 2 := by
-    linarith [norm_sq_eq_add_of_isSymmetricProjection hp ((1 - q) y),
-      sq_nonneg ‖(1 - p) ((1 - q) y)‖]
-  linarith
+  simpa [← hilbertSchmidtNorm_toLinearMap, LinearMap.sub_comp] using
+    ContinuousLinearMap.sq_hilbertSchmidtNorm_one_sub_mul_comp_le
+      (p := p.toContinuousLinearMap)
+      (ContinuousLinearMap.isStarProjection_iff_isSymmetricProjection.mpr hp)
+      q.toContinuousLinearMap A.toContinuousLinearMap (stdOrthonormalBasis ℂ S).toHilbertBasis
+      (ContinuousLinearMap.hilbertSchmidtEnergy_ne_top _ _)
 
 /-- Let `IsNearIsometry A ε`: `dim U - ε dim S ≤ ‖A pr_U‖²` in Hilbert–Schmidt norm for all
 subspaces `U`. If an orthogonal projection `pr` misses at most `δ dim S` of the squared norm of
@@ -253,20 +220,15 @@ lemma IsNearIsometry.proj_comp {A : S →ₗ[ℂ] T} {ε δ : ℝ} (hA : IsNearI
     {pr : T →ₗ[ℂ] T} (hpr : pr.IsSymmetricProjection)
     (h_rest : hilbertSchmidtNorm ((1 - pr) ∘ₗ A) ^ 2 ≤ δ * finrank ℂ S) :
     IsNearIsometry (pr ∘ₗ A) (ε + δ) := by
-  intro U
-  have h_split : hilbertSchmidtNorm (A ∘ₗ orthoProj U) ^ 2 = hilbertSchmidtNorm
-    ((pr ∘ₗ A) ∘ₗ orthoProj U) ^ 2 +
-      hilbertSchmidtNorm (((1 - pr) ∘ₗ A) ∘ₗ orthoProj U) ^ 2 := by
-    simp only [hilbertSchmidtNorm_sq_eq_sum (stdOrthonormalBasis ℂ S), ← sum_add_distrib,
-      comp_apply]
-    exact sum_congr rfl fun i _ ↦ norm_sq_eq_add_of_isSymmetricProjection hpr _
-  have h_cut : hilbertSchmidtNorm (((1 - pr) ∘ₗ A) ∘ₗ orthoProj U) ^ 2 ≤ hilbertSchmidtNorm
-    ((1 - pr) ∘ₗ A) ^ 2 :=
-    pow_le_pow_left₀ (hilbertSchmidtNorm_nonneg _) (hilbertSchmidtNorm_comp_orthoProj_le _ U) 2
-  linarith [hA U]
+  apply (isNearIsometry_toLinearMap (pr.toContinuousLinearMap ∘L A.toContinuousLinearMap) _).mpr
+  apply ContinuousLinearMap.IsNearIsometry.isStarProjection_comp
+    ((isNearIsometry_toLinearMap A.toContinuousLinearMap ε).mp hA)
+    (ContinuousLinearMap.isStarProjection_iff_isSymmetricProjection.mpr hpr)
+  simpa [← hilbertSchmidtNorm_toLinearMap, LinearMap.sub_comp] using h_rest
 
 variable {Γ : Type} [Group Γ] {ρ : Representation ℂ Γ T}
 
+/-- If `ρ` preserves the inner product on `T`, the adjoint of `ρ s` is `ρ s⁻¹`. -/
 lemma adjoint_rep_of_unitary (hρ : ∀ (s : Γ) (x y : T), ⟪ρ s x, ρ s y⟫_ℂ = ⟪x, y⟫_ℂ) (s : Γ) :
     (ρ s).adjoint = ρ s⁻¹ := by
   refine ((eq_adjoint_iff _ _).2 fun x y ↦ ?_).symm
@@ -327,20 +289,21 @@ lemma sq_sum_hilbertSchmidtNorm_orthoProj_comp_le [Fintype Γ]
 /-- **One translate.** Let a finite group `Γ` act unitarily on `T` by `ρ`, and let `pr₀` be the
 orthogonal projection onto a stable subspace `T₀`, so that `pr₀ s = s pr₀`. Suppose that `pr₀ B` is
 almost an isometry in mean square with the error `ε`, and that `dim T₀` times the mean of
-`‖B* s B‖²` is at most `(1 + ε) (dim S)²`. Then the maps `pr₀ s B` spread (`IsSpread`): for every
-subspace `W` of `T₀`, of dimension `α dim T₀`, the preimage of `W` under some `pr₀ s B` has
-dimension at most `(1 + α + 3 ε) / 2 · dim S`. -/
+`‖B* s B‖²` is at most `(1 + ε) (dim S)²`. Then the maps `pr₀ s B` spread (`TauCeti.IsSpread`):
+for every subspace `W` of `T₀`, of dimension `α dim T₀`, the preimage of `W` under some `pr₀ s B`
+has dimension at most `(1 + α + 3 ε) / 2 · dim S`. -/
 theorem isSpread_of_second_moment [Fintype Γ]
     (hρ : ∀ (s : Γ) (x y : T), ⟪ρ s x, ρ s y⟫_ℂ = ⟪x, y⟫_ℂ) {pr₀ : T →ₗ[ℂ] T}
     (hpr₀ : pr₀.IsSymmetricProjection) (h_comm : ∀ s : Γ, Commute pr₀ (ρ s)) {B : S →ₗ[ℂ] T}
     {ε : ℝ} (hε : 0 ≤ ε) (h_isom : IsNearIsometry (pr₀ ∘ₗ B) ε)
     (h_moment : finrank ℂ (range pr₀) * ∑ s : Γ, hilbertSchmidtNorm (B.adjoint ∘ₗ ρ s ∘ₗ B) ^ 2 ≤
       Fintype.card Γ * ((1 + ε) * finrank ℂ S ^ 2)) :
-    IsSpread (fun s : Γ ↦ pr₀.rangeRestrict ∘ₗ ρ s ∘ₗ B) (3 / 2 * ε) := by
+    TauCeti.IsSpread (fun s : Γ ↦ pr₀.rangeRestrict ∘ₗ ρ s ∘ₗ B) (3 / 2 * ε) := by
   -- Cauchy–Schwarz bounds the mean of `‖pr_W s B‖²`, so for some `s` this squared norm is within
   -- that bound. For this `s` the near isometry, applied to the preimage of `W`, bounds the
   -- dimension of that preimage. Here `W₀` is `W` inside `T₀`, and `α = dim W / dim T₀`.
-  intro W₀ α
+  refine TauCeti.isSpread_iff.2 fun W₀ ↦ ?_
+  let α : ℝ := finrank ℂ W₀ / finrank ℂ (range pr₀)
   set W : Submodule ℂ T := W₀.map (range pr₀).subtype
   have h_dim : (finrank ℂ W : ℝ) = α * finrank ℂ (range pr₀) := by
     rw [Submodule.finrank_map_subtype_eq]
@@ -393,178 +356,5 @@ theorem isSpread_of_second_moment [Fintype Γ]
   linarith [pow_le_pow_left₀ (hilbertSchmidtNorm_nonneg _) h_preimage 2]
 
 end HilbertSchmidt
-
-section FewTranslates
-
-open Submodule Real
-
-variable {Θ V W : Type} [AddCommGroup V] [Module ℂ V] [Module.Finite ℂ V]
-  [AddCommGroup W] [Module ℂ W] [Module.Finite ℂ W]
-
-/-- The image of `A` adds `dim V - dim A⁻¹ F` dimensions to `F`. -/
-lemma finrank_sup_range_add_finrank_comap (A : V →ₗ[ℂ] W) (F : Submodule ℂ W) :
-    finrank ℂ ↥(F ⊔ range A) + finrank ℂ (F.comap A) = finrank ℂ F + finrank ℂ V := by
-  have h_comap : finrank ℂ ↥(F ⊓ range A) + finrank ℂ (ker A) = finrank ℂ (F.comap A) := by
-    rw [← (A.domRestrict (F.comap A)).finrank_range_add_finrank_ker, range_domRestrict,
-      map_comap_eq, inf_comm, ker_domRestrict,
-      (comapSubtypeEquivOfLe (ker_le_comap A : ker A ≤ F.comap A)).finrank_eq]
-  have h_sup := finrank_sup_add_finrank_inf_eq F (range A)
-  linarith [A.finrank_range_add_finrank_ker]
-
-variable {B : Θ → V →ₗ[ℂ] W} {ε : ℝ}
-
-/-- One step of the greedy choice. Let `W` be nonzero and suppose that the maps `B s` spread with
-the error `3 ε / 2`. If `F` misses more than a share `16 ε` of the dimensions of `W`, then adding
-some image `range (B s)` to `F` multiplies the codimension by at most `1 - 2 dim V / (5 dim W)`. -/
-lemma IsSpread.exists_codim_le (h_spread : IsSpread B (3 / 2 * ε)) (F : Submodule ℂ W)
-    (hW : 0 < finrank ℂ W) (hF : 16 * ε * finrank ℂ W < (finrank ℂ W - finrank ℂ F : ℝ)) :
-    ∃ s : Θ, (finrank ℂ W - finrank ℂ ↥(F ⊔ range (B s)) : ℝ) ≤
-      (1 - 2 * finrank ℂ V / (5 * finrank ℂ W)) * (finrank ℂ W - finrank ℂ F) := by
-  obtain ⟨s, hs⟩ := h_spread F
-  refine ⟨s, ?_⟩
-  have hW' : (0 : ℝ) < finrank ℂ W := by exact_mod_cast hW
-  set α : ℝ := finrank ℂ F / finrank ℂ W
-  have hα : (finrank ℂ F : ℝ) = α * finrank ℂ W := (div_mul_cancel₀ _ hW'.ne').symm
-  have hα_le : α ≤ 1 := (div_le_one hW').2 (by exact_mod_cast F.finrank_le)
-  have h_share : 16 * ε < 1 - α := lt_of_mul_lt_mul_right (by linarith) hW'.le
-  have h_dimension_identity : (finrank ℂ ↥(F ⊔ range (B s)) : ℝ) + finrank ℂ (F.comap (B s)) =
-      finrank ℂ F + finrank ℂ V := by exact_mod_cast finrank_sup_range_add_finrank_comap (B s) F
-  -- The image adds at least `(1/2 - 3/32) (1 - α) dim V ≥ (2/5) (1 - α) dim V` dimensions.
-  have h_preimage_estimate :
-      ((1 + α) / 2 + 3 / 2 * ε) * finrank ℂ V ≤ (1 - 2 / 5 * (1 - α)) * finrank ℂ V := by
-    gcongr
-    linarith
-  have h_preimage_bound : (finrank ℂ (F.comap (B s)) : ℝ) ≤
-      (1 - 2 / 5 * (1 - α)) * finrank ℂ V :=
-    hs.trans h_preimage_estimate
-  -- Subtract the preimage dimension from `dim V` to get the gain in the span.
-  have h_codim_expansion :
-      (1 - 2 * finrank ℂ V / (5 * finrank ℂ W)) * (finrank ℂ W - finrank ℂ F : ℝ) =
-      finrank ℂ W - finrank ℂ F - 2 / 5 * (1 - α) * finrank ℂ V := by
-    rw [hα]
-    field
-  rw [h_codim_expansion]
-  linarith only [h_dimension_identity, h_preimage_bound]
-
-/-- The greedy choice after `l` steps. Let `W` be nonzero and let the maps `B s : V → W` spread with
-the error `3 ε / 2`. Then the span of the images of at most `l` of them misses at most a share
-`max (16 ε) (exp (-l rate))` of the dimensions of `W`, where `rate = 2 dim V / (5 dim W)`: each step
-removes at least that share of what is missing. -/
-lemma IsSpread.exists_codim_le_max (h_spread : IsSpread B (3 / 2 * ε)) (hW : 0 < finrank ℂ W)
-    (l : ℕ) :
-    ∃ t : Finset Θ, #t ≤ l ∧ (finrank ℂ W - finrank ℂ ↥(⨆ s ∈ t, range (B s)) : ℝ) ≤
-      max (16 * ε) (exp (-(l * (2 * finrank ℂ V / (5 * finrank ℂ W))))) * finrank ℂ W := by
-  classical
-  have hW' : (0 : ℝ) < finrank ℂ W := by exact_mod_cast hW
-  set rate : ℝ := 2 * finrank ℂ V / (5 * finrank ℂ W)
-  let codim (t : Finset Θ) : ℝ := finrank ℂ W - finrank ℂ ↥(⨆ s ∈ t, range (B s))
-  change ∃ t : Finset Θ, #t ≤ l ∧ codim t ≤ max (16 * ε) (exp (-(l * rate))) * finrank ℂ W
-  induction l with
-  | zero =>
-    refine ⟨∅, le_rfl, ?_⟩
-    calc codim ∅ ≤ finrank ℂ W := sub_le_self _ (Nat.cast_nonneg _)
-      _ ≤ max (16 * ε) (exp (-((0 : ℕ) * rate))) * finrank ℂ W :=
-          le_mul_of_one_le_left hW'.le (le_max_of_le_right (by simp))
-  | succ l ih =>
-    obtain ⟨t, h_card, h_codim⟩ := ih
-    -- If the target is already reached, retain the same family; otherwise take a greedy step.
-    obtain h_below_threshold | h_above_threshold := le_or_gt (codim t) (16 * ε * finrank ℂ W)
-    · exact ⟨t, h_card.trans l.le_succ,
-        h_below_threshold.trans (mul_le_mul_of_nonneg_right (le_max_left _ _) hW'.le)⟩
-    obtain ⟨s, h_step⟩ := h_spread.exists_codim_le _ hW h_above_threshold
-    have h_exponential_bound : codim t ≤ exp (-(l * rate)) * finrank ℂ W := by
-      rw [max_mul_of_nonneg _ _ hW'.le, le_max_iff] at h_codim
-      exact h_codim.resolve_left h_above_threshold.not_ge
-    refine ⟨insert s t, (card_insert_le s t).trans (by omega), ?_⟩
-    have h_insert : ⨆ i ∈ insert s t, range (B i) = (⨆ i ∈ t, range (B i)) ⊔ range (B s) := by
-      rw [Finset.iSup_insert, sup_comm]
-    calc codim (insert s t)
-        ≤ (1 - rate) * codim t := by rwa [← h_insert] at h_step
-      _ ≤ exp (-rate) * (exp (-(l * rate)) * finrank ℂ W) := by
-          gcongr
-          · exact sub_nonneg.2 (by exact_mod_cast Submodule.finrank_le _)
-          · exact one_sub_le_exp_neg rate
-      _ = exp (-((l + 1 : ℕ) * rate)) * finrank ℂ W := by
-          rw [← mul_assoc, ← exp_add]
-          push_cast
-          ring_nf
-      _ ≤ max (16 * ε) (exp (-((l + 1 : ℕ) * rate))) * finrank ℂ W :=
-          mul_le_mul_of_nonneg_right (le_max_right _ _) hW'.le
-
-/-- **Few maps span almost everything.** Let `V` and `W` be nonzero finite-dimensional spaces, let
-`0 < ε < 1 / 16`, and let the maps `B s : V → W` spread with the error `3 ε / 2`. Then the images of
-at most `(5/2) (1 + log (1 / (16 ε))) dim W / dim V` of them span a subspace of dimension at least
-`(1 - 16 ε) dim W`. -/
-theorem IsSpread.exists_few_le_finrank_iSup_range [Nontrivial V] (h_spread : IsSpread B (3 / 2 * ε))
-    (hW : 0 < finrank ℂ W) (hε : 0 < ε) (hε_lt : ε < 1 / 16) :
-    ∃ t : Finset Θ,
-      #t * finrank ℂ V ≤ 5 / 2 * (1 + log (16 * ε)⁻¹) * finrank ℂ W ∧
-      (1 - 16 * ε) * finrank ℂ W ≤ finrank ℂ ↥(⨆ s ∈ t, range (B s)) := by
-  -- Choose the maps greedily. While more than a share `16 ε` is missing, each step multiplies the
-  -- missing share by at most `1 - rate ≤ exp (-rate)`; about `log (1 / (16 ε)) / rate` steps do.
-  have hW' : (0 : ℝ) < finrank ℂ W := by exact_mod_cast hW
-  have hV : (0 : ℝ) < finrank ℂ V := by exact_mod_cast finrank_pos
-  set rate : ℝ := 2 * finrank ℂ V / (5 * finrank ℂ W) with h_rate
-  have h_rate_pos : 0 < rate := by positivity
-  -- The first step shows `rate ≤ 1`.
-  have h_rate_le : rate ≤ 1 := by
-    have h_start : 16 * ε * finrank ℂ W < finrank ℂ W - finrank ℂ (⊥ : Submodule ℂ W) := by
-      simpa using mul_lt_of_lt_one_left hW' (by linarith : 16 * ε < 1)
-    obtain ⟨s, h_step⟩ := h_spread.exists_codim_le ⊥ hW h_start
-    have h_codim_nonneg : (0 : ℝ) ≤ finrank ℂ W - finrank ℂ ↥(⊥ ⊔ range (B s)) :=
-      sub_nonneg.2 (by exact_mod_cast Submodule.finrank_le _)
-    have h_nonneg : 0 ≤ (1 - rate) * finrank ℂ W := by simpa using h_codim_nonneg.trans h_step
-    exact sub_nonneg.1 (nonneg_of_mul_nonneg_left h_nonneg hW')
-  -- Stop at the least `l` with `l rate ≥ log (1 / (16 ε))`; then `l rate ≤ 1 + log (1 / (16 ε))`.
-  have h_log : 0 ≤ log (16 * ε)⁻¹ :=
-    log_nonneg ((one_le_inv₀ (by positivity)).2 (by linarith))
-  set l : ℕ := ⌈log (16 * ε)⁻¹ / rate⌉₊
-  have h_steps_suffice : log (16 * ε)⁻¹ ≤ l * rate := (div_le_iff₀ h_rate_pos).1 (Nat.le_ceil _)
-  have h_steps_budget : l * rate ≤ 1 + log (16 * ε)⁻¹ :=
-    calc l * rate ≤ (log (16 * ε)⁻¹ / rate + 1) * rate := by
-          gcongr
-          exact (Nat.ceil_lt_add_one (by positivity)).le
-      _ = rate + log (16 * ε)⁻¹ := by field
-      _ ≤ 1 + log (16 * ε)⁻¹ := by gcongr
-  obtain ⟨t, h_card, h_codim⟩ : ∃ t : Finset Θ, #t ≤ l ∧
-      (finrank ℂ W - finrank ℂ ↥(⨆ s ∈ t, range (B s)) : ℝ) ≤
-        max (16 * ε) (exp (-(l * rate))) * finrank ℂ W := h_spread.exists_codim_le_max hW l
-  have h_decay_below_threshold : exp (-(l * rate)) ≤ 16 * ε := by
-    rwa [← le_log_iff_exp_le (by positivity), _root_.neg_le, ← log_inv]
-  rw [max_eq_left h_decay_below_threshold] at h_codim
-  refine ⟨t, ?_, by linarith⟩
-  calc (#t * finrank ℂ V : ℝ) ≤ l * finrank ℂ V := by gcongr
-    _ = 5 / 2 * (l * rate) * finrank ℂ W := by rw [h_rate]; field
-    _ ≤ 5 / 2 * (1 + log (16 * ε)⁻¹) * finrank ℂ W := by gcongr
-
-/-- The images of a subspace `C` under `#t` maps span at most `#t dim C` dimensions. -/
-lemma finrank_biSup_map_le (B : Θ → V →ₗ[ℂ] W) (t : Finset Θ) (C : Submodule ℂ V) :
-    finrank ℂ ↥(⨆ s ∈ t, C.map (B s)) ≤ #t * finrank ℂ C := by
-  classical
-  induction t using Finset.induction with
-  | empty => simp
-  | insert s t hs ih =>
-    rw [t.iSup_insert, card_insert_of_notMem hs]
-    calc finrank ℂ ↥(C.map (B s) ⊔ ⨆ s ∈ t, C.map (B s))
-        ≤ finrank ℂ (C.map (B s)) + finrank ℂ ↥(⨆ s ∈ t, C.map (B s)) :=
-          finrank_add_le_finrank_add_finrank _ _
-      _ ≤ finrank ℂ C + #t * finrank ℂ C := add_le_add (finrank_map_le (B s) C) ih
-      _ = (#t + 1) * finrank ℂ C := by ring
-
-/-- Restricting finitely many maps to a subspace `U` lowers the dimension of the span of their
-images by at most the codimension of `U` for each map. -/
-lemma finrank_biSup_range_le (B : Θ → V →ₗ[ℂ] W) (t : Finset Θ) (U : Submodule ℂ V) :
-    finrank ℂ ↥(⨆ s ∈ t, (B s).range) ≤
-      finrank ℂ ↥(⨆ s ∈ t, U.map (B s)) + #t * (finrank ℂ V - finrank ℂ U : ℝ) := by
-  obtain ⟨C, hC⟩ : ∃ C : Submodule ℂ V, IsCompl U C := U.exists_isCompl
-  have h_dim : (finrank ℂ V - finrank ℂ U : ℝ) = finrank ℂ C := by
-    rw [← finrank_add_eq_of_isCompl hC, Nat.cast_add, add_sub_cancel_left]
-  have h_split : ⨆ s ∈ t, (B s).range = (⨆ s ∈ t, U.map (B s)) ⊔ ⨆ s ∈ t, C.map (B s) := by
-    simp only [← iSup_sup_eq, ← Submodule.map_sup, hC.sup_eq_top, Submodule.map_top]
-  rw [h_dim, h_split]
-  exact_mod_cast (finrank_add_le_finrank_add_finrank _ _).trans
-    (add_le_add_right (finrank_biSup_map_le B t C) _)
-
-end FewTranslates
 
 end New

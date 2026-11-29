@@ -3,6 +3,7 @@ module
 import Mathlib.Algebra.AffineMonoid.UniqueSums
 import Mathlib.RingTheory.PiTensorProduct
 public import Lib.Adelic.Reduction.FirstMinimumShortBases
+import TauCeti.LinearAlgebra.Matrix.Charpoly.Inverse
 import Lib.General.LinearAlgebra.MatrixPolynomials
 
 /-!
@@ -73,15 +74,16 @@ def spanStabilizer (J X : Matrix n n E) : Subgroup (U J) where
     rintro γ δ ⟨r, hr⟩ ⟨t, ht⟩
     exact ⟨r * t, by
       rw [Subgroup.coe_mul, Units.val_mul, mul_assoc, ht, ← mul_assoc, hr, mul_assoc]⟩
-  inv_mem' := by
-    rintro γ ⟨r, hr⟩
-    -- The inverse of `γ` is a polynomial in `γ`.
-    obtain ⟨p, q, hpq⟩ : IsCoprime (γ : Matrix n n E).charpoly Polynomial.X :=
-      isUnit_aeval_iff_isCoprime.1 (by simpa only [aeval_X] using γ.val.isUnit)
-    have h_inv : aeval (γ : Matrix n n E) q * (γ : Matrix n n E) = 1 := by
-      simpa [aeval_self_charpoly] using congrArg (aeval (γ : Matrix n n E)) hpq
-    exact ⟨aeval r q,
-      by rw [aeval_semiconj hr.symm, Subgroup.coe_inv, Units.inv_eq_of_mul_eq_one_left h_inv]⟩
+  inv_mem' {γ} hγ := by
+    -- The matrices `M` with `M * X = X * r` for some `r` form a subalgebra,
+    -- which contains the inverses of its invertible elements.
+    let S : Subalgebra E (Matrix n n E) :=
+      { carrier := {M | ∃ r, M * X = X * r}
+        mul_mem' := fun ⟨r, hr⟩ ⟨t, ht⟩ ↦ ⟨r * t, by rw [mul_assoc, ht, ← mul_assoc, hr, mul_assoc]⟩
+        add_mem' := fun ⟨r, hr⟩ ⟨t, ht⟩ ↦ ⟨r + t, by rw [add_mul, hr, ht, mul_add]⟩
+        algebraMap_mem' c := ⟨algebraMap E _ c, by simp [Algebra.algebraMap_eq_smul_one]⟩ }
+    simpa [S, Subgroup.coe_inv, ← Matrix.inv_eq_left_inv γ.val.inv_mul] using
+      nonsing_inv_mem (S := S) hγ
 
 variable {J X Y : Matrix n n E}
 

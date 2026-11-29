@@ -3,14 +3,11 @@ module
 public import TauCeti.AlgebraicGeometry.RationalPoint.Image
 public import Mathlib.RingTheory.RegularLocalRing.Defs
 public import Mathlib.RingTheory.SimpleRing.Principal
-import Mathlib.AlgebraicGeometry.AlgClosed.Basic
-import Mathlib.AlgebraicGeometry.Modules.Sheaf
-import Mathlib.AlgebraicGeometry.Morphisms.WeaklyEtale
-import Mathlib.AlgebraicGeometry.Sites.Fpqc
-import Mathlib.CategoryTheory.EffectiveEpi.Comp
-import Mathlib.RingTheory.Etale.Weakly
-import Mathlib.RingTheory.PicardGroup
+import TauCeti.AlgebraicGeometry.Morphisms.Flat.Basic
 import TauCeti.AlgebraicGeometry.Morphisms.Smooth.GeometricallyReduced
+import TauCeti.AlgebraicGeometry.Morphisms.Smooth.Locus.Basic
+import TauCeti.AlgebraicGeometry.Morphisms.Smooth.StandardSmooth
+import TauCeti.AlgebraicGeometry.Scheme.LocalSpectrum
 public import Lib.Cohomology.Etale.Basic
 public import Lib.General.Geometry.DenseComplexPoints
 public import Lib.Shimura.AbelianScheme.Basic
@@ -30,8 +27,9 @@ separating over a stalk of the base and on a product of flat schemes.
 
 * `New.exists_section_mem`, `New.exists_point_mem`: a nonempty locally closed set in a scheme
   locally of finite type over `k` contains a `k`-point.
-* `New.IsDenseFamily.of_fibres`: if the complex points `η i` are dense in `S` and `A` is smooth over
-  `S`, a family containing every complex point of `A` over the `η i` is dense in `A`.
+* `New.IsDenseFamily.of_fibres`: if the complex points `η i` are dense in `S` and `A ⟶ S` is open
+  and locally of finite type, a family containing every complex point of `A` over the `η i` is
+  dense in `A`.
 * `New.AddObj.property_of_isOpenImmersion`: take a commutative group scheme (`New.AddObj`) locally
   of finite type over `k`. A property induced by a property of ring maps spreads from a nonempty
   open part to the whole scheme, by translation.
@@ -42,7 +40,7 @@ separating over a stalk of the base and on a product of flat schemes.
   `A` to that stalk.
 * `New.IsSeparatingFamily.prod`: separating points of `B`, paired with dense points of the fibres of
   `A` over their images in `S`, separate `A ×_S B`, for `A`, `B` flat and locally of finite type,
-  `A` reduced, and `S` reduced, locally noetherian, with finitely many dense complex points.
+  `A` reduced, and `S` locally noetherian with dense complex points.
 
 Notions from other files:
 * `New.IsDenseFamily`: the images of a family of complex points are dense.
@@ -73,12 +71,9 @@ lemma exists_section_mem {k : Type*} {X : Scheme} [Field k] [IsAlgClosed k]
     (s : X ⟶ Spec (.of k)) [LocallyOfFiniteType s] {S : Set X} (hS : IsLocallyClosed S)
     (hS_ne : S.Nonempty) :
     ∃ x : Spec (.of k) ⟶ X, x ≫ s = 𝟙 (Spec (.of k)) ∧ x (default : Spec (.of k)) ∈ S := by
-  -- `X` is a Jacobson space, so `S` contains a closed point; over `k` a closed point is a
-  -- `k`-point.
-  have : JacobsonSpace X := LocallyOfFiniteType.jacobsonSpace s
-  obtain ⟨x, hxS, hx : IsClosed {x}⟩ := nonempty_inter_closedPoints hS_ne hS
-  exact ⟨pointOfClosedPoint s x hx, pointOfClosedPoint_comp s x hx,
-    by simpa [pointOfClosedPoint] using hxS⟩
+  -- Over an algebraically closed field, a nonempty locally closed subset contains a `k`-point.
+  simpa [Subsingleton.elim (default : Spec (.of k)) (IsLocalRing.closedPoint k)] using
+    hS.exists_rationalPoint_mem s hS_ne
 
 /-- Let `X` be a scheme over `Spec k`, locally of finite type, with `k` an algebraically closed
 field. A nonempty locally closed subset `S` of `X` contains the image of a `k`-point, that is, of a
@@ -90,16 +85,17 @@ lemma exists_point_mem {k : Type*} [Field k] [IsAlgClosed k] (X : Over (Spec (.o
   obtain ⟨x, hx_section, hx_mem⟩ := exists_section_mem X.hom hS hS_ne
   exact ⟨homMk x hx_section, hx_mem⟩
 
-/-- Let `f : A ⟶ S` be smooth and `η i` complex points with dense images in `S`
-(`New.IsDenseFamily`). If every complex point of `A` over some `η i` is one of the points `ξ z`,
+/-- Let `f : A ⟶ S` be open and locally of finite type, and let `η i` be a dense family of
+complex points of `S`. If every complex point of `A` over some `η i` is one of the points `ξ z`,
 then the `ξ z` have dense images in `A`. -/
 lemma IsDenseFamily.of_fibres {A S : Scheme} {κ Z : Type} {η : κ → (Spec (.of ℂ) ⟶ S)}
-    (hη : IsDenseFamily η) (f : A ⟶ S) [s : Smooth f] {ξ : Z → (Spec (.of ℂ) ⟶ A)}
+    (hη : IsDenseFamily η) (f : A ⟶ S) [LocallyOfFiniteType f] (h_open : IsOpenMap f)
+    {ξ : Z → (Spec (.of ℂ) ⟶ A)}
     (h_all : ∀ (i : κ) (y : Spec (.of ℂ) ⟶ A), y ≫ f = η i → ∃ z : Z, ξ z = y) :
     IsDenseFamily ξ := by
   -- As `f` is open, the points of `A` over the `η i` are dense; so it suffices to see that each
   -- of them lies in the closure of the `ξ z`.
-  refine (hη.preimage f.isOpenMap).induction (fun x ⟨i, hx⟩ ↦ mem_closure_iff.2 fun U hU hxU ↦ ?_)
+  refine (hη.preimage h_open).induction (fun x ⟨i, hx⟩ ↦ mem_closure_iff.2 fun U hU hxU ↦ ?_)
     isClosed_closure
   -- An open neighbourhood `U` of `x` contains a complex point over `η i`, which is some `ξ z`.
   let V : A.Opens := ⟨U, hU⟩
@@ -142,13 +138,6 @@ lemma AddObj.property_of_isOpenImmersion {k : Type} {X : Scheme} [Field k] [IsAl
   change P ((i ≫ (translation z).left) ≫ (Over.mk s).hom)
   rwa [Category.assoc, (translation z).w]
 
-/-- A standard smooth ring map is standard smooth of some relative dimension. -/
-lemma exists_isStandardSmoothOfRelativeDimension {R T : Type} [CommRing R] [CommRing T]
-    {φ : R →+* T} (hφ : φ.IsStandardSmooth) : ∃ n : ℕ, φ.IsStandardSmoothOfRelativeDimension n := by
-  algebraize [φ]
-  obtain ⟨ι, σ, hσ, hι, ⟨P⟩⟩ := hφ
-  exact ⟨P.dimension, ι, σ, hσ, hι, P, rfl⟩
-
 /-- Let `f : X ⟶ S` map the affine open `V` into the affine open `U`. If the ring map
 `Γ(S, U) ⟶ Γ(X, V)` is standard smooth of relative dimension `n`, then `Spec Γ(X, V) ⟶ S` is smooth
 of relative dimension `n`. -/
@@ -175,8 +164,8 @@ lemma AddObj.smoothOfRelativeDimension_of_fibres {S : Scheme} {κ : Type} {g : �
   -- dimension `n`; by `property_of_isOpenImmersion` the whole fibre has dimension `n`, and `n = g`
   -- by `h_dim`.
   refine ⟨fun x ↦ ?_⟩
-  obtain ⟨U, hU, V, hV, hxV, hVU, h_std⟩ := Smooth.exists_isStandardSmooth A.hom x
-  obtain ⟨n, hn⟩ := exists_isStandardSmoothOfRelativeDimension h_std
+  obtain ⟨n, U, hU, V, hV, hxV, hVU, hn⟩ :=
+    A.hom.exists_isStandardSmoothOfRelativeDimension_of_smooth x
   let c : Spec (.of ℂ) := IsLocalRing.closedPoint ℂ
   obtain ⟨i, hi⟩ : ∃ i : κ, (y i).left c ∈ V := hy.exists_mem_open V.isOpen ⟨x, hxV⟩
   suffices h_fibre : SmoothOfRelativeDimension n (snd A.hom (η i)) by
@@ -223,10 +212,8 @@ an explicit hypothesis, from which the algebra structure is inferred. -/
 @[stacks 033B "for an étale algebra over a domain"]
 lemma isReduced_of_etale {A B : Type*} [CommRing A] [CommRing B] [IsDomain A] {alg : Algebra A B}
     (h_etale : Algebra.Etale A B) : IsReduced B := by
-  -- `B` is flat over `A`, so it embeds in `K ⊗[A] B`, which is unramified over the field `K`.
-  let K : Type _ := FractionRing A
-  have : IsReduced (K ⊗[A] B) := FormallyUnramified.isReduced_of_field K _
-  exact isReduced_of_injective _ (includeRight_injective (IsFractionRing.injective A K))
+  -- Every étale algebra is smooth, and a smooth algebra over a reduced ring is reduced.
+  exact TauCeti.isReduced_of_smooth A B
 
 /-- An abelian scheme (`New.IsAbelianScheme`: smooth, proper and divisible) over an algebraically
 closed field is integral. -/
@@ -284,7 +271,7 @@ the property `Q`.
 
 section Specialisation
 
-open AlgebraicGeometry Scheme RingHom.FaithfullyFlat Flat
+open CategoryTheory AlgebraicGeometry Scheme Flat
 
 /-- Every point of `S` specialises to the image of the closed point under some `t : Spec k ⟶ S` with
 `k` algebraically closed and `Q t`. -/
@@ -295,25 +282,16 @@ def New.Variety.AllSpecializeTo (S : Scheme)
 
 /-- For a point `s` of a scheme `Z`, the morphism from the spectrum of the stalk at `s` to `Z` is
 flat. -/
-instance {Z : Scheme} (s : Z) : Flat (fromSpecStalk Z s) := by
-  -- The stalk is a localization of the ring of an affine open `U` around `s`, and `U ⊆ Z` is open.
-  obtain ⟨U, hU, hs, -⟩ := exists_isAffineOpen_mem_and_subset (x := s) (U := ⊤) trivial
-  let : Algebra Γ(Z, U) (Z.presheaf.stalk s) := Z.presheaf.algebra_section_stalk (⟨s, hs⟩ : U)
-  have := hU.isLocalization_stalk ⟨s, hs⟩
-  have : Flat (Spec.map (Z.presheaf.germ U s hs)) :=
-    SpecMap_iff.mpr (IsLocalization.flat _ (hU.primeIdealOf ⟨s, hs⟩).asIdeal.primeCompl)
-  rw [← hU.fromSpecStalk_eq_fromSpecStalk hs, IsAffineOpen.fromSpecStalk]
-  infer_instance
+instance {Z : Scheme} (s : Z) : Flat (fromSpecStalk Z s) :=
+  -- Every stalk map of `Spec 𝒪_{Z,s} ⟶ Z` is an isomorphism, hence flat.
+  Flat.of_stalkMap _ fun _ ↦
+    RingHom.Flat.of_bijective (ConcreteCategory.bijective_of_isIso _)
 
 /-- A flat morphism of schemes is injective on stalks. -/
 lemma New.stalkMap_injective_of_flat {X Y : Scheme} (q : X ⟶ Y) [Flat q] (x : X) :
-    Function.Injective (q.stalkMap x) := by
+    Function.Injective (q.stalkMap x) :=
   -- The map of stalks is flat and local, hence faithfully flat, hence injective.
-  have h_flat : (q.stalkMap x).hom.Flat := Flat.stalkMap q x
-  algebraize [(q.stalkMap x).hom]
-  have : IsLocalHom (algebraMap (Y.presheaf.stalk (q x)) (X.presheaf.stalk x)) :=
-    inferInstanceAs (IsLocalHom (q.stalkMap x).hom)
-  exact RingHom.FaithfullyFlat.injective Module.FaithfullyFlat.of_flat_of_isLocalHom
+  (q.faithfullyFlat_stalkMap x (Flat.stalkMap q x)).injective
 
 end Specialisation
 
@@ -329,13 +307,19 @@ namespace New
 
 open CategoryTheory AlgebraicGeometry Limits pullback Set Scheme Spec Pullback Over PointFn Filter
 
+/-- A flat morphism that is surjective on stalks induces bijections on stalks. -/
+lemma stalkMap_bijective_of_flat {X Y : Scheme} (q : X ⟶ Y) [Flat q] [SurjectiveOnStalks q]
+    (x : X) : Function.Bijective (q.stalkMap x) :=
+  ⟨stalkMap_injective_of_flat q x, q.stalkMap_surjective x⟩
+
 /-- The base change of a reduced scheme along a flat preimmersion is reduced: its stalks are those
 of the scheme. -/
 lemma Variety.isReduced_pullback_of_flat {X Y T : Scheme} (f : X ⟶ T) (g : Y ⟶ T)
     [IsReduced X] [Flat g] [IsPreimmersion g] : IsReduced (pullback f g) := by
-  have (x : ↥(pullback f g)) : IsReduced ((pullback f g).presheaf.stalk x) := ⟨fun a ha ↦ by
-    obtain ⟨b, rfl⟩ := (fst f g).stalkMap_surjective x a
-    simp [((IsNilpotent.map_iff (stalkMap_injective_of_flat _ _)).1 ha).eq_zero]⟩
+  have (x : ↥(pullback f g)) : IsReduced ((pullback f g).presheaf.stalk x) := by
+    let e := RingEquiv.ofBijective ((fst f g).stalkMap x).hom
+      (stalkMap_bijective_of_flat (fst f g) x)
+    exact isReduced_of_injective e.symm e.symm.injective
   exact isReduced_of_isReduced_stalk _
 
 /-- The points of a finite set `C` that lie near `s` specialise to `s`. -/
@@ -416,37 +400,48 @@ lemma stalk_eq_zero_of_dense {S : Scheme} [IsReduced S] {J : Type} [Finite J]
 
 open MonoidalCategory IsSchemeTheoreticallyDominant LocallyOfFiniteType CartesianMonoidalCategory
 
-/-- Let X be reduced, locally noetherian, flat and locally of finite type over a reduced locally
-noetherian scheme S with finitely many complex points whose images are dense. Then the smooth
-locus of X over S is dense in X. -/
-lemma dense_smoothLocus_of_isDenseFamily {S : Scheme} [IsReduced S] [IsLocallyNoetherian S]
-    {J : Type} [Finite J] {ξ : J → (Spec (.of ℂ) ⟶ S)} (hξ : IsDenseFamily ξ) {X : Scheme}
-    (f : X ⟶ S) [LocallyOfFiniteType f] [Flat f] [IsReduced X] :
+/-- If complex points are dense in a scheme, each stalk has characteristic zero. -/
+lemma IsDenseFamily.charZero_stalk {S : Scheme} {J : Type}
+    {ξ : J → (Spec (.of ℂ) ⟶ S)} (hξ : IsDenseFamily ξ) (s : S) :
+    CharZero (S.presheaf.stalk s) := by
+  refine ⟨fun n m h_eq ↦ ?_⟩
+  -- The two constants agree on an open neighbourhood of `s`.
+  have h_germ : S.presheaf.Γgerm s (n : Γ(S, ⊤)) = S.presheaf.Γgerm s (m : Γ(S, ⊤)) := by
+    simpa using h_eq
+  obtain ⟨U, hsU, i, j, hU⟩ := S.presheaf.germ_eq s (by simp) (by simp) _ _ h_germ
+  have h_nat : (n : Γ(S, U)) = m := by simpa using hU
+  -- Evaluate at a complex point of that neighbourhood.
+  obtain ⟨k, hk⟩ := hξ.exists_mem_open U.isOpen ⟨s, hsU⟩
+  let ev := evalSection (ξ k) (landsIn_iff_mem.mpr hk)
+  exact Nat.cast_injective (R := ℂ) (by simpa using congrArg ev.hom h_nat)
+
+/-- A flat, locally finitely presented morphism from a reduced scheme to a scheme with dense
+complex points has dense smooth locus. -/
+lemma dense_smoothLocus_of_isDenseFamily {S : Scheme} {J : Type}
+    {ξ : J → (Spec (.of ℂ) ⟶ S)} (hξ : IsDenseFamily ξ) {X : Scheme}
+    (f : X ⟶ S) [LocallyOfFinitePresentation f] [Flat f] [IsReduced X] :
     Dense (f.smoothLocus : Set X) := by
-  -- At a generic point `a` of `X` the stalks of `X` and `S` are fields. The second maps to `ℂ`,
-  -- so it has characteristic zero and is perfect, and the extension is formally smooth.
+  -- At a generic point `a` of `X` the stalks of `X` and `S` are fields. The second has
+  -- characteristic zero and is perfect, so the extension is formally smooth.
   refine (dense_iff_closure_eq.2 genericPoints.closure).mono fun a ha ↦ ?_
   have hX : IsField (X.presheaf.stalk a) :=
     isField_stalk_of_closure_mem_irreducibleComponents _ a ha
   have hS : IsField (S.presheaf.stalk (f a)) :=
     IsLocalHom.isField (stalkMap_injective_of_flat f a) hX
-  -- As `1 ≠ 0` in the stalk, some `ξ i` factors through it.
-  obtain ⟨ψ⟩ : Nonempty (S.presheaf.stalk (f a) ⟶ .of ℂ) := by_contra fun h_empty ↦
-    one_ne_zero (stalk_eq_zero_of_forall_factor hξ 1 fun _ ψ _ ↦ (h_empty ⟨ψ⟩).elim)
   let : Field (X.presheaf.stalk a) := hX.toField
   let : Field (S.presheaf.stalk (f a)) := hS.toField
-  have : CharZero (S.presheaf.stalk (f a)) := ψ.hom.charZero
+  have : CharZero (S.presheaf.stalk (f a)) := hξ.charZero_stalk (f a)
   have h_ft : (f.stalkMap a).hom.EssFiniteType := LocallyOfFiniteType.stalkMap f a
   algebraize [(f.stalkMap a).hom]
   exact Algebra.FormallySmooth.of_perfectField
 
-/-- Let S be reduced and locally noetherian, with a finite family of complex points whose images are
-dense. Let A and B be flat and locally of finite type over S, with A reduced. Let η_w be complex
+/-- Let S be locally noetherian with dense complex points. Let A and B be flat and
+locally of finite type over S, with A reduced. Let η_w be complex
 points of S, and let y_w be complex points of B over η_w that separate B, meaning B is reduced and
 the images of the y_w are dense. Suppose that for each w the complex points e_w(v) of A over η_w
 have dense image in the fibre A ×_S Spec ℂ over η_w. Then the complex points (e_w(v), y_w) separate
 A ×_S B: it is reduced and their images are dense (`New.IsSeparatingFamily`). -/
-lemma IsSeparatingFamily.prod {S : Scheme} [IsReduced S] {A B : Over S} {V W J : Type} [Finite J]
+lemma IsSeparatingFamily.prod {S : Scheme} {A B : Over S} {V W J : Type}
     {ξ : J → (Spec (.of ℂ) ⟶ S)} {η : W → (Spec (.of ℂ) ⟶ S)} [LocallyOfFiniteType A.hom]
     [LocallyOfFiniteType B.hom] [IsLocallyNoetherian S] [Flat A.hom] [Flat B.hom]
     {y : ∀ w : W, Over.mk (η w) ⟶ B} {e : ∀ w : W, V → (Over.mk (η w) ⟶ A)}
@@ -462,8 +457,6 @@ lemma IsSeparatingFamily.prod {S : Scheme} [IsReduced S] {A B : Over S} {V W J :
   have : IsLocallyNoetherian B.left := isLocallyNoetherian B.hom
   -- The smooth locus of `A` over `S`, with inclusion `j`, is dense.
   let j : A.hom.smoothLocus.toScheme ⟶ A.left := A.hom.smoothLocus.ι
-  have : Smooth (j ≫ A.hom) := by
-    simp [j, ← Hom.smoothLocus_eq_top_iff, ← j.preimage_smoothLocus_eq]
   have : IsDominant j := ⟨(dense_smoothLocus_of_isDenseFamily hξ A.hom).denseRange_subtypeVal⟩
   have : IsSchemeTheoreticallyDominant j := of_isDominant j
   -- Hence `A ×_S B` is reduced: the flat base change `j'` of `j` is scheme-theoretically dominant,

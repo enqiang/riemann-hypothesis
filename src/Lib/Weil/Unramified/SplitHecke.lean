@@ -5,6 +5,7 @@ public import Aesop.BuiltinRules
 import Mathlib.Algebra.Module.StablyFree.Basic
 import Mathlib.Topology.Connected.Separation
 import Mathlib.Topology.MetricSpace.Ultra.TotallySeparated
+import TauCeti.LinearAlgebra.PolynomialFamily
 public import Lib.Adelic.Hecke.ClassSums
 public import Lib.Adelic.Unitary.Defs
 import Lib.Adelic.Adeles.StrongApproximation
@@ -74,6 +75,15 @@ variable (n w) in
 /-- The subgroup of K₀ of elements whose components away from w and w̄ are 1. -/
 noncomputable abbrev maxCompactAt : Subgroup (Gf E n) := stdLevel E n ⊓ supportedOn n {w}
 
+/-- At a split place the standard compact subgroup supported there is the image of
+`GL_n(O_w)`. -/
+lemma map_localIntGL_ofSplitPlace (hw : w.IsSplit) :
+    (localIntGL n w).map (ofSplitPlace hw) = maxCompactAt n w := by
+  have h_comap : (stdLevel E n).comap (ofSplitPlace hw) = localIntGL n w := by
+    ext x
+    exact ofSplitPlace_mem_stdLevel hw x
+  rw [← h_comap, Subgroup.map_comap_eq, range_ofSplitPlace, inf_comm]
+
 /-- The Hecke operator `T_{w,j}` at a split place `w`: the operator of the double coset of
 `diag (ϖ 1_j, 1)` in `GL_n(E_w)`, acting through the embedding `ofSplitPlace hw` of `GL_n(E_w)` in
 the finite adelic unitary group. -/
@@ -114,7 +124,7 @@ lemma levelSpace_le_sphericalAt {S : Finset (FinPlace E)} (hw : w ∉ S) (hw' : 
 /-- At a split place, spherical means fixed by `GL_n(O_w)` acting through `New.ofSplitPlace`. -/
 lemma mem_sphericalAt_iff (hw : w.IsSplit) :
     v ∈ sphericalAt π w ↔ v ∈ levelSpace (π.comp (ofSplitPlace hw)) (localIntGL n w) := by
-  simp [inf_comm (stdLevel E n), ← range_ofSplitPlace hw]
+  simp [sphericalAt, ← map_localIntGL_ofSplitPlace hw, Subgroup.mem_map]
 
 /-- A semilinear map `L` that intertwines, on `v`, the actions of the elements supported at
 `w, w̄` intertwines the Hecke operators `T_{w,j}` on `v`. -/
@@ -546,13 +556,8 @@ theorem heckeSplit_mem_of_heckePolyOp (N : Submodule ℂ (Module.End ℂ W))
       have h_zero : N.mkQ (heckePolyOp π hw (-U)) = 0 :=
         (Submodule.Quotient.mk_eq_zero N).mpr (hN_mem (-U))
       simpa [a, hw, mul_smul, heckePolyOp, heckePolyEval] using h_zero
-    have h_a_zero : a i = 0 := by
-      -- test with a linear form `f`: the polynomial `∑ f (a j) X ^ j` vanishes everywhere
-      refine (Module.forall_dual_apply_eq_zero_iff ℂ (a i)).mp fun f ↦ ?_
-      have h_poly : (∑ j ∈ range (Fintype.card n + 1), f (a j) • .X ^ j : ℂ[X]) = 0 :=
-        Polynomial.funext fun U ↦ by
-          simpa [Polynomial.eval_finsetSum, mul_comm] using congrArg f (h_eval U)
-      simpa [Polynomial.coeff_X_pow, hi] using congrArg (·.coeff i) h_poly
+    have h_a_zero : a i = 0 :=
+      TauCeti.eq_zero_of_forall_sum_range_pow_smul_eq_zero h_eval (Finset.mem_range.mp hi)
     -- the factor, a power of `q`, is nonzero
     have h_mkQ : N.mkQ (heckeSplit π hw i) = 0 :=
       (smul_eq_zero.mp h_a_zero).resolve_left (by simp [w.q_bounds])

@@ -7,7 +7,6 @@ import Mathlib.Topology.Algebra.Group.Units
 public import Lib.SiegelWeil.UnramifiedSeries.VacuumCoefficients
 public import Lib.Adelic.AutomorphicForms.Basic
 import Lib.Adelic.Adeles.StrongApproximation
-import Lib.Shimura.ComplexTheta.AppellHumbertData
 import Lib.SiegelWeil.RallisInner.VacuumSummability
 
 /-!
@@ -280,8 +279,7 @@ lemma rallisSeries_union {A₁ A₂ : Set (FinPlace E)} (h_rank : 2 * card n < c
       rallisSeries (card m) b A₁ (rallisSeries (card m) b A₂ y) := by
   ext g
   obtain ⟨C, hC⟩ := hy_bdd
-  let e : (Gf E n ⧸ localLevel n A₁) × (Gf E n ⧸ localLevel n A₂) ≃
-      Gf E n ⧸ localLevel n (A₁ ∪ A₂) := .ofBijective _ (bijective_mk_cosetRep_mul h_disj)
+  let e := localLevelUnionEquiv (n := n) h_disj
   let term (q : Gf E n ⧸ localLevel n (A₁ ∪ A₂)) : ℂ :=
     vacuumCoeff (card m) b (cosetRep q).val * y (g * (1, (cosetRep q).val))
   have h_summable : Summable term :=
@@ -294,7 +292,7 @@ lemma rallisSeries_union {A₁ A₂ : Set (FinPlace E)} (h_rank : 2 * card n < c
     have h_supp : (cosetRep q₁).val * (cosetRep q₂).val ∈ supportedOn n (A₁ ∪ A₂) :=
       mul_mem (supportedOn_mono Set.subset_union_left (cosetRep _).property)
         (supportedOn_mono Set.subset_union_right (cosetRep _).property)
-    simp only [term, e, Equiv.ofBijective_apply, vacuumCoeff_mul_apply_cosetRep hb _ hy h_supp,
+    simp only [term, e, localLevelUnionEquiv_apply, vacuumCoeff_mul_apply_cosetRep hb _ hy h_supp,
       vacuumCoeff_mul_of_disjoint h_disj _ b (cosetRep q₁).property (cosetRep q₂).property,
       mul_assoc, Prod.mk_mul_mk, mul_one]
   calc rallisSeries (card m) b (A₁ ∪ A₂) y g = ∑' p, term (e p) := (e.tsum_eq term).symm
@@ -380,10 +378,8 @@ lemma tendsto_vacuumSum_inter (h_rank : 2 * card n < card m) (hb : IsUnramifiedO
   let c (q : Gf E n ⧸ localLevel n A) : ℂ := vacuumCoeff (card m) b (cosetRep q).val
   let incl (R : Finset (FinPlace E)) (q : Gf E n ⧸ localLevel n (A ∩ R)) :
       Gf E n ⧸ localLevel n A := (cosetRep q).val
-  have h_inj (R : Finset (FinPlace E)) : Function.Injective (incl R) := by
-    intro q q' h_eq
-    rw [← mk_cosetRep q, ← mk_cosetRep q', QuotientGroup.eq]
-    exact fun w hw ↦ QuotientGroup.eq.1 h_eq w hw.left
+  have h_inj (R : Finset (FinPlace E)) : Function.Injective (incl R) :=
+    cosetRep_injective_of_subset Set.inter_subset_left
   have h_sum (R : Finset (FinPlace E)) :
       ∑' q : Gf E n ⧸ localLevel n A, (Set.range (incl R)).indicator c q =
         vacuumSum n (card m) b (A ∩ R) := by

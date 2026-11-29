@@ -505,9 +505,9 @@ theorem lift_piTensor_integratedRep {T : InfinitePlace E → FockDualPair s t ι
       ‖Θ.θ (Θ.ω (a, g) ψ) * y a‖ ≤ S'.height g ^ A * |C| * ‖ψ‖ :=
     Θ.exists_norm_theta_mul_le (hy.mem_rapidFunctions cusp)
   -- The double integral converges absolutely, as `typeKernel l s x • ω (x, 1) φ` is integrable.
-  have h_orbit : Integrable fun x : GInf E s ↦ typeKernel l s x • Θ.ω ((x, 1), 1) φ := by
-    simpa only [ContinuousLinearMap.flip_apply, h_real] using
-      (integral_typeKernel_smul_piTensor hp hΦ hΩ_left v (V.integrated.flip f)).1
+  obtain ⟨h_orbit, h_projection⟩ :=
+    integral_typeKernel_smul_piTensor hp hΦ hΩ_left v (V.integrated.flip f)
+  simp only [ContinuousLinearMap.flip_apply, h_real] at h_orbit h_projection
   let F (x : GInf E s) (a : G E s) : ℂ := e x * (Θ.θ (Θ.ω (a, g) φ) * y (a * (x, 1)))
   have h_bound (x : GInf E s) (a : G E s) :
       ‖F x a‖ ≤ S'.height g ^ A * |C| * ‖typeKernel l s x⁻¹ • Θ.ω ((x⁻¹, 1), 1) φ‖ := by
@@ -517,8 +517,8 @@ theorem lift_piTensor_integratedRep {T : InfinitePlace E → FockDualPair s t ι
     ((h_orbit.norm.comp_inv.const_mul _).comp_fst _).mono' (by fun_prop)
       (.of_forall fun p ↦ h_bound p.1 p.2)
   calc _ = ∫ x : GInf E s, typeKernel l s x * S.lift Θ (Θ.ω ((x, 1), 1) φ) y g := by
-        simpa [hL, h_real] using
-          (integral_typeKernel_smul_piTensor hp hΦ hΩ_left v (L g ∘L V.integrated.flip f)).2.symm
+        simpa only [hL, map_smul, smul_eq_mul] using
+          (((L g).integral_comp_comm h_orbit).trans (congrArg (L g) h_projection)).symm
     _ = ∫ x : GInf E s, ∫ a : G E s, F x a ∂S.quotMeasure := by
         -- substitute `x⁻¹` for `x`, then move `(x⁻¹, 1)` from the datum to `y`
         rw [← integral_inv_eq_self]
@@ -785,6 +785,18 @@ def conjForm {e' : GInf E s → ℂ} (h : e' = star e) : S.Form e →ₗ⋆[ℂ]
 lemma coe_conjForm {e' : GInf E s → ℂ} (he' : e' = star e) (y : S.Form e) :
     (conjForm he' y : S.Form e') = fun g : G E s ↦ conj (y g) := rfl
 
+/-- Right translation by a finite adelic point commutes with complex conjugation of forms. -/
+lemma formRep_conjForm {e' : GInf E s → ℂ} (h : e' = star e) (k : Gf E n) (y : S.Form e) :
+    S.formRep e' k (conjForm h y) = conjForm h (S.formRep e k y) := rfl
+
+/-- Complex conjugation preserves membership in the forms of a given level `K`. -/
+lemma conjForm_mem_levelSpace_iff {e' : GInf E s → ℂ} (h : e' = star e) {K : Subgroup (Gf E n)}
+    {y : S.Form e} :
+    conjForm h y ∈ levelSpace (S.formRep e') K ↔ y ∈ levelSpace (S.formRep e) K := by
+  have h_inj : Function.Injective (conjForm (S := S) h) := fun x y hxy ↦
+    Subtype.ext <| funext fun g ↦ star_injective (congrFun (congrArg Subtype.val hxy) g)
+  simp [formRep_conjForm, h_inj.eq_iff]
+
 /-- Let Φ be an edge e → e' for the real Weil representation `realPairWeil γ γ'`. This means Φ is a
 half edge from e to e', and also, with the two groups exchanged, from ē' to ē. A half edge requires
 that e is a cusp kernel of order 0, that ∫⟨Φ, Ω(x,1)Φ⟩·conj e(x)/e(1) dx ≠ 0, and that lifts with Φ
@@ -867,13 +879,8 @@ lemma IsEdge.exists_petersson_lift_eq_mul [WeilData E] {γ γ' : InfinitePlace E
   -- function `α m` of compact support. As `y'` and that form have type `e'`, this scales their
   -- product by a number `c m`. Extend these numbers linearly.
   have he' : IsCuspKernel 0 e' := by simpa using hΦ.swapped.isCuspKernel_source.star
-  have h_conv (m : InfinitePlace E × n' × n →₀ ℕ) : ∃ α : C_c(GInf E t, ℂ),
-      ∀ {V : Space E (n' × n) (homSigns s t)} {S : Space E n s} {T : Space E n' t} {y : G E s → ℂ}
-        {f : 𝒮 V} (Θ : ThetaKernel (𝒮 V) S T), Θ.HasRealPart (realPairWeil γ γ') → S.IsForm e y →
-        lift Θ (integrated V (Fock.polyVector (realSigns E (homSigns s t)) (monomial m 1)) f) y =
-          realConv α (lift Θ (integrated V Φ f) y) :=
+  choose α hα using fun m : InfinitePlace E × n' × n →₀ ℕ ↦
     hΦ.exists_lift_eq_realConv _ ⟨monomial m 1, rfl⟩
-  choose α hα using h_conv
   let c (m : InfinitePlace E × n' × n →₀ ℕ) : ℂ := ∫ x : GInf E t, α m x * (conj (e' x) / e' 1)
   let κ : MvPolynomial (InfinitePlace E × n' × n) ℂ →ₗ[ℂ] ℂ := (basisMonomials _ ℂ).constr ℂ c
   refine ⟨κ, fun {S T ψ ψ'} a b _ _ f hf P y y' ↦ ?_⟩

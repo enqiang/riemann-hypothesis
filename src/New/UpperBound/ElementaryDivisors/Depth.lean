@@ -64,37 +64,6 @@ section DeepForms
 
 variable {N k : ℕ} {W K : Type} [CommRing W] [IsLocalRing W] [Field K] (T : FrobeniusCycle N W K)
 
-private lemma ringHom_map_zero {R S : Type*} [NonAssocSemiring R] [NonAssocSemiring S]
-    (f : R →+* S) : f 0 = 0 := f.map_zero'
-
-private lemma ringHom_map_one {R S : Type*} [NonAssocSemiring R] [NonAssocSemiring S]
-    (f : R →+* S) : f 1 = 1 := f.map_one'
-
-private lemma ringHom_map_add {R S : Type*} [NonAssocSemiring R] [NonAssocSemiring S]
-    (f : R →+* S) (a b : R) : f (a + b) = f a + f b := f.map_add' a b
-
-private lemma ringHom_map_mul {R S : Type*} [NonAssocSemiring R] [NonAssocSemiring S]
-    (f : R →+* S) (a b : R) : f (a * b) = f a * f b := f.map_mul' a b
-
-private lemma ringHom_map_neg {R S : Type*} [NonAssocRing R] [NonAssocRing S]
-    (f : R →+* S) (a : R) : f (-a) = -f a :=
-  eq_neg_of_add_eq_zero_left (by rw [← ringHom_map_add, neg_add_cancel, ringHom_map_zero])
-
-private lemma ringHom_map_sub {R S : Type*} [NonAssocRing R] [NonAssocRing S]
-    (f : R →+* S) (a b : R) : f (a - b) = f a - f b := by
-  rw [sub_eq_add_neg, ringHom_map_add, ringHom_map_neg, ← sub_eq_add_neg]
-
-private lemma ringHom_map_sum {ι R S : Type*} [NonAssocSemiring R] [NonAssocSemiring S]
-    (f : R →+* S) (s : Finset ι) (g : ι → R) : f (∑ i ∈ s, g i) = ∑ i ∈ s, f (g i) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => exact ringHom_map_zero f
-  | insert a s ha ih => rw [Finset.sum_insert ha, Finset.sum_insert ha, ringHom_map_add, ih]
-
-private lemma ringHom_ne_zero {R S : Type*} [NonAssocSemiring R] [NonAssocSemiring S]
-    {f : R →+* S} (hf : Function.Injective f) {a : R} (ha : a ≠ 0) : f a ≠ 0 :=
-  fun h ↦ ha (hf (h.trans (ringHom_map_zero f).symm))
-
 theorem deepIndicator_eq_zero_or_eq_one (r : ℕ) (v : Fin k × ZMod N) :
     T.deepIndicator r v = 0 ∨ T.deepIndicator r v = 1 :=
   (ite_eq_or_eq _ 1 0).symm
@@ -185,11 +154,11 @@ theorem map_polyOfCoeffs_mem_pow_of_mem_deepForms {n r τ : ℕ} {F : Exponents 
   have h_expand : ψ (polyOfCoeffs F) = ∑ β : Exponents N k n,
       ψ (C (G β)) * ∏ v : Fin k × ZMod N, ψ (T.polyAction g⁻¹ (X v)) ^ exponentOf β v := by
     rw [hF_eq, ← polyAction_polyOfCoeffs, polyOfCoeffs, LinearMap.sum_apply, ← AlgHom.coe_toRingHom,
-      ringHom_map_sum, ringHom_map_sum]
+      map_sum, map_sum]
     refine Finset.sum_congr rfl fun β _ ↦ ?_
     rw [LinearMap.comp_apply, LinearMap.proj_apply, monomial_eq,
       Finsupp.prod_fintype _ _ (fun _ ↦ pow_zero _), AlgHom.coe_toRingHom, map_mul,
-      ringHom_map_mul, show (T.polyAction g⁻¹) (C (G β)) = C (G β) from
+      RingHom.map_mul, show (T.polyAction g⁻¹) (C (G β)) = C (G β) from
         (T.polyAction g⁻¹).commutes (G β), map_prod, map_prod]
     congr 1
     refine Finset.prod_congr rfl fun v _ ↦ ?_
@@ -204,7 +173,7 @@ theorem map_polyOfCoeffs_mem_pow_of_mem_deepForms {n r τ : ℕ} {F : Exponents 
     rw [h_pow]
     exact prod_mem_prod fun v _ ↦ pow_mem_pow (h_var v) _
   · have hG0 : G β = 0 := T.letterRep_mulVec_eq_zero_of_mem_deepForms hF g h_shallow
-    rw [hG0, ringHom_map_zero C, ringHom_map_zero ψ, zero_mul]
+    rw [hG0, RingHom.map_zero C, RingHom.map_zero ψ, zero_mul]
     exact Ideal.zero_mem _
 
 /-- For a ring map `x` from the polynomials to `L`, the ring map to polynomials over `L` that keeps
@@ -234,7 +203,7 @@ theorem specializeShallow_polyOfCoeffs_ne_zero {L : Type} [CommRing L] {n : ℕ}
     {F : Exponents N k n → K} (hF_ne : F ≠ 0) : T.specializeShallow r x (polyOfCoeffs F) ≠ 0 := by
   obtain ⟨β, hβ⟩ : ∃ β : Exponents N k n, F β ≠ 0 := Function.ne_iff.1 hF_ne
   have h_coeff : (polyOfCoeffs F).coeff (exponentOf β) = F β := by simp [polyOfCoeffs]
-  exact ringHom_ne_zero (T.specializeShallow_injective r hx)
+  exact (map_ne_zero_iff _ (T.specializeShallow_injective r hx)).mpr
     (MvPolynomial.ne_zero_iff.2 ⟨exponentOf β, h_coeff.trans_ne hβ⟩)
 
 /-- The ring map `T.specializeShallow r x` keeps the deep variables and reads the others in `L`
@@ -253,10 +222,10 @@ theorem exists_eq_of_mem_support_specializeShallow {L : Type} [CommRing L] {n r 
     x (C (F β)) * x (∏ v with T.deepIndicator r v = 0, X v ^ exponentOf β v)
   have h_expand : T.specializeShallow r x (polyOfCoeffs F) =
       ∑ β : Exponents N k n, C (c β) * ∏ v ∈ deep, X v ^ exponentOf β v := by
-    rw [polyOfCoeffs, LinearMap.sum_apply, ringHom_map_sum]
+    rw [polyOfCoeffs, LinearMap.sum_apply, map_sum]
     refine Finset.sum_congr rfl fun β _ ↦ ?_
     rw [LinearMap.comp_apply, LinearMap.proj_apply, monomial_eq,
-      Finsupp.prod_fintype _ _ (fun _ ↦ pow_zero _), ringHom_map_mul, map_prod]
+      Finsupp.prod_fintype _ _ (fun _ ↦ pow_zero _), RingHom.map_mul, map_prod]
     have h_C : T.specializeShallow r x (C (F β)) = C (x (C (F β))) := by
       simp only [specializeShallow, eval₂Hom_C, RingHom.comp_apply]
     have h_prod :
@@ -272,13 +241,13 @@ theorem exists_eq_of_mem_support_specializeShallow {L : Type} [CommRing L] {n r 
         split_ifs <;> simp only [map_pow]
       simp only [h_term, Finset.prod_ite, ← map_prod]
       rfl
-    rw [h_C, h_prod, ← mul_assoc, ← ringHom_map_mul C]
+    rw [h_C, h_prod, ← mul_assoc, ← RingHom.map_mul C]
   have h_coeff : ∑ β : Exponents N k n, (if α = deepPart β then c β else 0) ≠ 0 := by
     simpa [h_expand, coeff_sum, coeff_prod_X_pow] using hα
   obtain ⟨β, h_eq, hc⟩ : ∃ β : Exponents N k n, α = deepPart β ∧ c β ≠ 0 := by
     simpa using exists_ne_zero_of_sum_ne_zero h_coeff
-  exact ⟨β, fun h_zero ↦ hc (by dsimp only [c]; rw [h_zero, ringHom_map_zero C,
-      ringHom_map_zero x, zero_mul]),
+  exact ⟨β, fun h_zero ↦ hc (by dsimp only [c]; rw [h_zero, RingHom.map_zero C,
+      RingHom.map_zero x, zero_mul]),
     fun v ↦ by simp [h_eq, deepPart, deep, Finsupp.indicator_apply]⟩
 
 /-- Let the variable `v u b` determine `b`, and let the exponents `e u` be distinct.
@@ -362,7 +331,7 @@ lemma single_mem_lowPowerForms_of_ne_zero {r m : ℕ} (hm : 2 * r + m = k) {L : 
     simpa [entryRow, Fin.ext_iff] using congrArg Prod.fst h_var
   have h_unit : IsUnit (x.mapMatrix M) := by
     rw [isUnit_iff_isUnit_det, ← x.map_det]
-    exact (ringHom_ne_zero hx h_det).isUnit
+    exact ((map_ne_zero_iff x hx).mpr h_det).isUnit
   obtain ⟨μ, hμ⟩ : ∃ μ : Fin r → L, μ ᵥ* x.mapMatrix M = Pi.single b 1 :=
     vecMul_surjective_iff_isUnit.2 h_unit _
   let row (u : Fin r) : Fin r × Fin (m + 1) → L :=
@@ -385,7 +354,7 @@ lemma single_mem_lowPowerForms_of_ne_zero {r m : ℕ} (hm : 2 * r + m = k) {L : 
     split_ifs with ht
     · rw [map_pow]
       rfl
-    · rw [ringHom_map_zero, zero_pow (pow_ne_zero _ (pow_ne_zero _ T.prime.ne_zero))]
+    · rw [RingHom.map_zero, zero_pow (pow_ne_zero _ (pow_ne_zero _ T.prime.ne_zero))]
   have h_comb : Pi.single (b, l) 1 = ∑ u : Fin r, μ u • row u := by
     ext ⟨b', l'⟩
     by_cases hl' : l' = l
@@ -414,13 +383,13 @@ lemma single_zero_mem_lowPowerForms {r m : ℕ} (hm : 2 * r + m = k) {L : Type} 
     dsimp only [row, Function.comp_apply, entryCoeff]
     cases h_even : T.isEven i
     · simp only [v, rootVar, h_even, Bool.false_eq_true, ↓reduceIte, mul_neg, mul_one]
-      exact ringHom_ne_zero hx (neg_ne_zero.mpr (X_ne_zero _))
+      exact (map_ne_zero_iff x hx).mpr (neg_ne_zero.mpr (X_ne_zero _))
     · simp only [v, rootVar, h_even, ↓reduceIte, mul_one]
-      exact ringHom_ne_zero hx (X_ne_zero _)
+      exact (map_ne_zero_iff x hx).mpr (X_ne_zero _)
   have h_other (b' : Fin r) (hb' : b' ≠ b) : row (b', 0) = 0 := by
     suffices h_var : T.rootVar (entryRow hm (b', 0)) (entryCol hm (b', 0)) v.2 ≠ v by
       dsimp only [row, Function.comp_apply, entryCoeff]
-      simp only [h_var, ↓reduceIte, zero_mul, ringHom_map_zero]
+      simp only [h_var, ↓reduceIte, zero_mul, RingHom.map_zero]
     cases h_even : T.isEven i <;>
       simp only [v, rootVar, entryRow, entryCol, h_even, Bool.false_eq_true, ↓reduceIte] <;>
       intro h <;> exact hb' (Fin.ext (by lia))
@@ -517,51 +486,32 @@ lemma exists_specializeShallow_polyAction_X_eq_sub [NeZero N]
     have h_sum : ∑ t : Fin r × Fin (m + 1), C (T.embedding v.2 (y t).out) * T.entryCoeff hm v t =
         if T.isEven v.2 then ∑ b : Fin k, C (T.embedding v.2 (A b v.1)) * X (b, v.2)
           else -∑ b : Fin k, C (T.embedding v.2 (A v.1 b)) * X (b, v.2) := by
-      cases h_even : T.isEven v.2
-      · simp only [Bool.false_eq_true, ↓reduceIte, A_apply, ringHom_map_sum,
-          Finset.sum_mul, ← Finset.sum_neg_distrib]
-        rw [Finset.sum_comm]
+      cases h_even : T.isEven v.2 <;>
+        simp only [Bool.false_eq_true, ↓reduceIte, A_apply, map_sum, Finset.sum_mul,
+          ← Finset.sum_neg_distrib] <;> rw [Finset.sum_comm]
+      all_goals
         refine Finset.sum_congr rfl fun t _ ↦ ?_
         simp only [entryCoeff, rootVar, h_even, Bool.false_eq_true, ↓reduceIte, mul_neg, mul_one,
-          Prod.ext_iff, and_true, apply_ite (T.embedding v.2), apply_ite C, ringHom_map_zero,
-          ite_mul, zero_mul, ite_and]
-        split_ifs <;> simp
-      · simp only [↓reduceIte, A_apply, ringHom_map_sum, Finset.sum_mul]
-        rw [Finset.sum_comm]
-        refine Finset.sum_congr rfl fun t _ ↦ ?_
-        simp only [entryCoeff, rootVar, h_even, ↓reduceIte, mul_one, Prod.ext_iff, and_true,
-          apply_ite (T.embedding v.2), apply_ite C, ringHom_map_zero, ite_mul, zero_mul,
-          ite_and, Finset.sum_ite_eq, mem_univ]
+          Prod.ext_iff, and_true, apply_ite (T.embedding v.2), apply_ite C, RingHom.map_zero,
+          ite_mul, zero_mul, ite_and, Finset.sum_ite_eq, mem_univ]
         split_ifs <;> simp
     rw [polyAction_X, h_matrix, h_sum]
-    cases h_even : T.isEven v.2
-    · simp only [Bool.false_eq_true, ↓reduceIte, Matrix.map_apply, Matrix.add_apply,
-        Matrix.transpose_apply, Matrix.one_apply, ringHom_map_add, add_mul, sum_add_distrib,
-        apply_ite (T.embedding v.2), apply_ite C, ringHom_map_zero, ringHom_map_one,
-        ite_mul, one_mul, zero_mul, Fintype.sum_ite_eq', sub_neg_eq_add]
-    · simp only [↓reduceIte, Matrix.map_apply, Matrix.sub_apply, Matrix.one_apply,
-        ringHom_map_sub, sub_mul, sum_sub_distrib, apply_ite (T.embedding v.2), apply_ite C,
-        ringHom_map_zero, ringHom_map_one, ite_mul, one_mul, zero_mul, Fintype.sum_ite_eq']
+    cases h_even : T.isEven v.2 <;>
+      simp [Matrix.one_apply, apply_ite, add_mul, sub_mul, ite_mul, sum_add_distrib,
+        sum_sub_distrib]
   -- The coefficients involve only variables that are not deep.
   have h_coeff (t : Fin r × Fin (m + 1)) :
       T.specializeShallow r x (T.entryCoeff hm v t) = C (x (T.entryCoeff hm v t)) := by
     have h_zero : T.deepIndicator r (T.rootVar (entryCol hm t) (entryRow hm t) v.2) = 0 := by
       cases h_even : T.isEven v.2 <;> simp [deepIndicator, rootVar, h_even, h_row t, h_col t]
-    rw [entryCoeff, ringHom_map_mul, ringHom_map_mul, ringHom_map_mul]
-    congr 1
-    · split_ifs
-      · simp only [specializeShallow, eval₂Hom_X', h_zero, ↓reduceIte]
-      · rw [ringHom_map_zero, ringHom_map_zero, ringHom_map_zero]
-    · split_ifs
-      · rw [ringHom_map_one, ringHom_map_one, ringHom_map_one]
-      · rw [ringHom_map_neg, ringHom_map_neg, ringHom_map_neg,
-          ringHom_map_one, ringHom_map_one, ringHom_map_one]
+    simp only [entryCoeff, map_mul]
+    split_ifs <;> simp [specializeShallow, h_zero]
   have h_X : T.specializeShallow r x (X v) = X v := by simp [specializeShallow, hv]
   have h_C (a : K) : T.specializeShallow r x (C a) = C (x (C a)) := by simp [specializeShallow]
-  rw [h_image, ringHom_map_sub, h_X, ringHom_map_sum, entryFormValue, dotProduct, ringHom_map_sum]
+  rw [h_image, RingHom.map_sub, h_X, map_sum, entryFormValue, dotProduct, map_sum]
   congr 1
   refine Finset.sum_congr rfl fun t _ ↦ ?_
-  rw [ringHom_map_mul, h_C, h_coeff, ← ringHom_map_mul C]
+  rw [RingHom.map_mul, h_C, h_coeff, ← RingHom.map_mul C]
   rfl
 
 end Points
@@ -590,17 +540,17 @@ lemma _root_.New.exists_eval_eq_dotProduct_of_mem_span {σ I Y L : Type*} [Finty
     calc weight (fun v : σ ↦ (o v : ℝ))⁻¹ (Finsupp.single v e) = e / o v := by
           simp [weight_single, div_eq_mul_inv]
       _ < 1 := (div_lt_one (h_cast.trans_le' e.cast_nonneg)).2 h_cast
-  | zero => exact ⟨0, by simp, fun y ↦ by rw [ringHom_map_zero, zero_dotProduct]⟩
+  | zero => exact ⟨0, by simp, fun y ↦ by rw [RingHom.map_zero, zero_dotProduct]⟩
   | add u u' _ _ ih ih' =>
     obtain ⟨g, hg_cost, hg_eval⟩ := ih
     obtain ⟨g', hg'_cost, hg'_eval⟩ := ih'
-    refine ⟨g + g', fun α hα ↦ ?_, fun y ↦ by rw [ringHom_map_add, hg_eval, hg'_eval,
+    refine ⟨g + g', fun α hα ↦ ?_, fun y ↦ by rw [RingHom.map_add, hg_eval, hg'_eval,
       add_dotProduct]⟩
     exact (mem_union.1 (MvPolynomial.support_add hα)).elim (hg_cost α) (hg'_cost α)
   | smul s u _ ih =>
     obtain ⟨g, hg_cost, hg_eval⟩ := ih
     exact ⟨s • g, fun α hα ↦ hg_cost α (MvPolynomial.support_smul hα), fun y ↦ by
-      rw [smul_eq_C_mul, ringHom_map_mul, eval_C, hg_eval, smul_dotProduct, smul_eq_mul]⟩
+      rw [smul_eq_C_mul, RingHom.map_mul, eval_C, hg_eval, smul_dotProduct, smul_eq_mul]⟩
 
 /-- Let `x` embed the polynomials over `K` in a field `L`, both fields of characteristic `p`. Each
 linear form `∑ t, u t * x (C (ι_i (y t).out))` is the value at the point `z` of a polynomial that
@@ -717,7 +667,7 @@ lemma specializeShallow_polyOfCoeffs_mem_vanishingIdeal_pow {n r m τ : ℕ} (hm
   · rw [h_shallow, pow_zero, Ideal.one_eq_top]
     exact Submodule.mem_top
   · rw [hg v (h_deep.trans_ne one_ne_zero), h_deep, pow_one, mem_vanishingIdeal_singleton_iff,
-      ← AlgHom.coe_toRingHom, ringHom_map_sub, AlgHom.coe_toRingHom, aeval_X, aeval_C,
+      ← AlgHom.coe_toRingHom, RingHom.map_sub, AlgHom.coe_toRingHom, aeval_X, aeval_C,
       Algebra.algebraMap_self, RingHom.id_apply, sub_self]
 
 /-- Let `K` have characteristic `p` and `2 r ≤ k`. A non-zero `F` in `T.deepForms k n r τ` has
@@ -786,7 +736,7 @@ open Finset Module Finsupp Nat
 /-- The number `N n (P ^ (-2 r) + r ^ 2 / (k P))`, for `N` letters, `k` variables and degree `n` in
 each letter, the prime power `P = T.P`, and the index `r` at which deep and shallow variables change
 places. In `New.FrobeniusCycle.sum_finrank_deepForms_le`, over a field of characteristic `p` and for
-`0 < 2 r ≤ k`, it bounds, up to the factor of the number of exponents, the sum of the dimensions of
+`2 r ≤ k`, it bounds, up to the factor of the number of exponents, the sum of the dimensions of
 the spaces of forms all of whose translates are deep. -/
 def New.FrobeniusCycle.divisorConstant {N : ℕ} {W R : Type} [CommRing W] [IsLocalRing W]
     [CommRing R] (T : FrobeniusCycle N W R) (k n r : ℕ) : ℝ :=
@@ -869,17 +819,16 @@ lemma New.FrobeniusCycle.sum_deepIndicator_div_le (T : FrobeniusCycle N W K) {r 
             (div_le_div_of_nonneg_right hr_sq hP_nonneg))
           (Nat.cast_nonneg _)
 
-/-- Let `K` have characteristic `p` and `0 < 2 r ≤ k`. For every `M` the dimensions of the spaces
+/-- Let `K` have characteristic `p` and `2 r ≤ k`. For every `M` the dimensions of the spaces
 `T.deepForms k n r δ` for `1 ≤ δ ≤ M` add up to at most `T.divisorConstant k n r = N n (P ^ (-2
 r) + r ^ 2 / (k P))` times the number of `N`-tuples of monomials of degree `n` in `k` variables. -/
 lemma New.FrobeniusCycle.sum_finrank_deepForms_le (T : FrobeniusCycle N W K) [CharP K T.p] (n : ℕ)
-    {r : ℕ} (hr : 0 < r) (hk : 2 * r ≤ k) (M : ℕ) :
+    {r : ℕ} (hk : 2 * r ≤ k) (M : ℕ) :
     (∑ d ∈ range M, finrank K (T.deepForms k n r (d + 1)) : ℝ) ≤
       T.divisorConstant k n r * Fintype.card (Monomials (Fin k) n) ^ N := by
   -- Give a deep variable `x` (`T.deepIndicator r x = 1`) the cost `1 / P ^ (2 r)` or `1 / P`. A
   -- monomial of cost `t` is counted for at most `t` depths, and the mean cost is at most
   -- `T.divisorConstant k n r`.
-  have hk_pos : (0 : ℝ) < k := cast_pos.2 (by lia)
   let c (x : Fin k × ZMod N) : ℝ :=
     T.deepIndicator r x / T.P ^ (if 2 * r ≤ x.1 then 2 * r else 1)
   let cost (β : Exponents N k n) : ℝ := (exponentOf β).weight c
@@ -890,6 +839,16 @@ lemma New.FrobeniusCycle.sum_finrank_deepForms_le (T : FrobeniusCycle N W K) [Ch
     obtain ⟨β, hβ, h_cost⟩ : ∃ β : Exponents N k n, F β ≠ 0 ∧ (d + 1 : ℕ) ≤ cost β :=
       T.exists_le_weight_of_mem_deepForms hk hF hF_ne
     exact ⟨β, mem_filter.2 ⟨mem_univ β, le_floor h_cost⟩, hβ⟩
+  by_cases hk_zero : k = 0
+  · subst k
+    let : IsEmpty (Fin 0 × ZMod N) := ⟨fun x ↦ Fin.elim0 x.1⟩
+    have h_zero (d : ℕ) : finrank K (T.deepForms 0 n r (d + 1)) = 0 :=
+      Nat.eq_zero_of_le_zero ((h_rank d).trans_eq
+        (by simp [cost, weight_eq_sum, Finset.sum_of_isEmpty]))
+    simp only [h_zero, sum_const_zero, Nat.cast_zero]
+    unfold divisorConstant
+    positivity
+  have hk_pos : (0 : ℝ) < k := cast_pos.2 (Nat.pos_of_ne_zero hk_zero)
   have h_mean (x : Fin k × ZMod N) :
       ∑ β : Exponents N k n, (exponentOf β x : ℝ) = total * n / k := by
     rw [eq_div_iff hk_pos.ne', mul_comm, mul_sum_exponentOf]

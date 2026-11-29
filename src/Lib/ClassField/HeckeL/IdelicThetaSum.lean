@@ -50,8 +50,8 @@ open NumberField MeasureTheory Measure Metric mixedEmbedding Set ENNReal Module 
 /-- Lowering a tent changes it little. Let `0 < r` and `0 < ε`, and let `D'` be within `ε * r / 3`
 of `D`. Then the tent of height `(r - ε * r) / 3` at distance `D'` is within `ε * max (r - D) 0` of
 the tent of height `r / 3` at distance `D`. -/
-lemma abs_max_sub_max_le_mul_max {r ε D D' : ℝ} (hr : 0 < r) (hε : 0 < ε)
-    (hD : |D' - D| ≤ ε * r / 3) :
+lemma abs_max_sub_max_le_mul_max {R : Type*} [Field R] [LinearOrder R] [IsStrictOrderedRing R]
+    {r ε D D' : R} (hr : 0 < r) (hε : 0 < ε) (hD : |D' - D| ≤ ε * r / 3) :
     |max ((r - ε * r) / 3 - D') 0 - max (r / 3 - D) 0| ≤ ε * max (r - D) 0 := by
   obtain ⟨hD_lower, hD_upper⟩ := abs_le.mp hD
   have h_εr : 0 < ε * r := mul_pos hε hr
@@ -94,6 +94,7 @@ deriving instance PolishSpace for mixedSpace K
 
 /-! ### Continuity, scaling and supports -/
 
+/-- The idele norm module `ideleModule a` is strictly positive for any idele `a`. -/
 @[simp]
 lemma ideleModule_pos : 0 < ideleModule a := mul_pos (a.fst.map (norm ℝ)).norm_pos ideleAbs_pos
 
@@ -107,6 +108,7 @@ lemma continuous_ideleModule : Continuous (ideleModule (K := K)) := by
     continuous_ideleAbs.comp (units_map _ (prodMk_right _))
   exact h_inf.fst'.mul h_fin.snd'
 
+/-- The adelic tent function `adelicTent r d` is continuous. -/
 @[fun_prop]
 lemma continuous_adelicTent : Continuous (adelicTent r d) := by
   -- The condition on the finite part cuts out a clopen set, on which the tent is continuous.
@@ -391,8 +393,8 @@ lemma exists_abs_sub_thetaSum_le (hr_pos : 0 < r) (hr : r < 1) :
     R * (n : ℝ) ^ (finrank ℚ K : ℝ)⁻¹, fun l hl ↦ ?_⟩
   let t : ℝ := ((n : ℝ) * l) ^ (finrank ℚ K : ℝ)⁻¹
   have ht : 0 < t := by positivity
-  refine ⟨integral (ENNReal.ofReal l⁻¹ • volume) (adelicTent ((r - R * t * r) / 3) d),
-    fun b hb ↦ ?_⟩
+  let ρ := (r - R * t * r) / 3
+  refine ⟨integral (ENNReal.ofReal l⁻¹ • volume) (adelicTent ρ d), fun b hb ↦ ?_⟩
   -- Blichfeldt: as `t ^ [K : ℚ] = n * l`, the preimage of the box of radius `t * (r / 6)` under
   -- multiplication by `b` has `n` times the volume of the box of radius `r / 6`, which is more
   -- than the volume of `F`.
@@ -417,25 +419,20 @@ lemma exists_abs_sub_thetaSum_le (hr_pos : 0 < r) (hr : r < 1) :
     rw [← hF.sum_restrict] at h_int
     simpa only [hF.sum_restrict] using hasSum_integral_measure h_int
   -- Each cell is within `R * t` times the tent of radius `r` of its term of `thetaSum d (r / 3) b`.
-  have h_bound :
-      ‖(∫ x, f ((r - R * t * r) / 3) x) - thetaSum d (r / 3) b‖ ≤ R * t * thetaSum d r b :=
-    ((h_cells _).sub (h_sum (r / 3) (by linarith))).norm_le_of_bounded
+  have h_bound : ‖(∫ x, f ρ x) - thetaSum d (r / 3) b‖ ≤ R * t * thetaSum d r b :=
+    ((h_cells ρ).sub (h_sum (r / 3) (by linarith))).norm_le_of_bounded
       ((h_sum r hr.le).mul_left (R * t)) <|
       norm_setIntegral_vadd_sub_adelicTent_le r d hR ht hr_pos hF_sub hF_meas hF_vol hγ_small hγ_fin
   -- Change variables by `b * γ`, of module `l`.
   have h_module : ideleModule (b * γ.val) = l := by
     rw [map_mul, ideleModule_principal_eq_one, mul_one, hb]
-  have h_change : ∫ x, adelicTent ((r - R * t * r) / 3) d x ∂(ENNReal.ofReal l⁻¹ • volume) =
-      ∫ x, f ((r - R * t * r) / 3) x := by
+  have h_change : ∫ x, adelicTent ρ d x ∂(ENNReal.ofReal l⁻¹ • volume) = ∫ x, f ρ x := by
     rw [← h_module]
     exact ((measurePreserving_idele_mul (b * γ.val)).hasLaw.integral_comp (by fun_prop)).symm
-  rw [h_change]
-  calc |(∫ x, f ((r - R * t * r) / 3) x) - thetaSum d (r / 3) b|
+  rw [h_change, mul_assoc R, ← Real.mul_rpow n.cast_nonneg hl.le]
+  calc |(∫ x, f ρ x) - thetaSum d (r / 3) b|
       ≤ R * t * thetaSum d r b := h_bound
-    _ = R * (n : ℝ) ^ (finrank ℚ K : ℝ)⁻¹ * l ^ (finrank ℚ K : ℝ)⁻¹ * thetaSum d r b := by
-        rw [mul_assoc R ((n : ℝ) ^ (finrank ℚ K : ℝ)⁻¹), ← Real.mul_rpow n.cast_nonneg hl.le]
-    _ ≤ R * (n : ℝ) ^ (finrank ℚ K : ℝ)⁻¹ * l ^ (finrank ℚ K : ℝ)⁻¹ * |thetaSum d r b| :=
-        mul_le_mul_of_nonneg_left (le_abs_self _) (by positivity)
+    _ ≤ R * t * |thetaSum d r b| := mul_le_mul_of_nonneg_left (le_abs_self _) (mul_pos hR ht).le
 
 end New.ZetaIntegral
 

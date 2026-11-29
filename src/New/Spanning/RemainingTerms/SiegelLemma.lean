@@ -3,12 +3,14 @@ module
 import Mathlib.RingTheory.Coalgebra.CoassocSimps
 import Mathlib.RingTheory.PicardGroup
 import TauCeti.LinearAlgebra.Matrix.Range
+import TauCeti.Topology.Algebra.InfiniteSum.ENNReal
 public import Lib.Adelic.Reduction.FirstMinimumShortBases
 public import Lib.Adelic.Reduction.MinkowskiTheorems
 import Lib.Adelic.Adeles.LocalFactors
 import Lib.Adelic.Adeles.StrongApproximation
 import Lib.Adelic.Witt.WittTheorem
 import Lib.General.Analysis.PackingAndSobolev
+import Lib.General.LinearAlgebra.HermiteForm
 import Lib.General.LinearAlgebra.PolarDecomposition
 import Lib.General.NumberTheory.LatticeCovolumes
 
@@ -118,12 +120,8 @@ lemma exists_isKernelExtension {A : Matrix σ P k} {x : Matrix P σ k} (h_det : 
   let C : Matrix σ P k := (A * x)⁻¹ * A
   have hCx : C * x = 1 := by simp [C, Matrix.mul_assoc, h_det]
   have hCy : C * y = 0 := by simp [C, Matrix.mul_assoc, hAy]
-  have hDx : (l - l * x * C) * x = 0 := by simp [Matrix.sub_mul, Matrix.mul_assoc, hCx]
-  have hDy : (l - l * x * C) * y = 1 := by simp [Matrix.sub_mul, Matrix.mul_assoc, hCy, hl]
-  have h_left : fromRows C (l - l * x * C) * fromCols x y = 1 := by
-    simp [*]
   refine ⟨_, y, {
-    hasLeftInv := ⟨_, h_left⟩
+    hasLeftInv := ⟨_, fromRows_mul_fromCols_eq_one hCx hCy hl⟩
     colSpan_fromCols := le_antisymm ?_ fun v hv ↦ ?_
     colSpan_le := hyL
     mul_eq_zero := hAy
@@ -137,15 +135,16 @@ lemma exists_isKernelExtension {A : Matrix σ P k} {x : Matrix P σ k} (h_det : 
     have h_sum : x *ᵥ C *ᵥ v + y *ᵥ d = v := add_eq_of_eq_sub' hd
     exact ⟨C *ᵥ v ⊕ᵥ d, by rw [mulVecLin_apply, fromCols_mulVec_sumElim, h_sum]⟩
   · rintro t ⟨r, hr : x *ᵥ r = y *ᵥ t⟩
-    calc t = (l - l * x * C) *ᵥ y *ᵥ t := by rw [mulVec_mulVec, hDy, one_mulVec]
-      _ = 0 := by rw [← hr, mulVec_mulVec, hDx, zero_mulVec]
+    have hr0 : r = 0 := by simpa [mulVec_mulVec, hCx, hCy] using congrArg (C *ᵥ ·) hr
+    simpa [hr0, mulVec_mulVec, hl] using congrArg (l *ᵥ ·) hr.symm
 
 /-! ### The discriminant of the integral points of a subspace -/
 
 variable [HasPrimitiveRoot5040 E] {L : Matrix σ P (𝔸f E)} {H : Matrix P σ (𝔸f E)}
 
-/-- Let `E` be a CM field containing a primitive `5040`-th root of unity, and let the finite adelic
-matrix `H` have a left inverse `L`. A subspace `V` of `E^σ` of dimension `s` has a basis `y` (the
+omit [IsCMField E] [HasPrimitiveRoot5040 E] in
+/-- Let `E` be a number field and let the finite adelic matrix `H` have a left inverse `L`.
+A subspace `V` of `E^σ` of dimension `s` has a basis `y` (the
 columns of a left invertible matrix over `E`) and an `a ∈ GL_s(𝔸_f)` such that `H y a` is
 primitive: it has entries in `Ô` and a left inverse with entries in `Ô`. -/
 lemma exists_isPrimitiveMatrix_mul_finAdeleMatrix (hLH : L * H = 1) (V : Submodule E (σ → E))
@@ -157,7 +156,8 @@ lemma exists_isPrimitiveMatrix_mul_finAdeleMatrix (hLH : L * H = 1) (V : Submodu
   obtain ⟨y, ⟨l, hl⟩, hy⟩ := exists_hasLeftInv_colSpan_eq V
   have h_left : finAdeleMatrix l * L * (H * finAdeleMatrix y) = 1 := by
     simp [← L.mul_assoc, hLH, hl, ← Matrix.map_mul, Matrix.mul_assoc]
-  obtain ⟨a, -, ha⟩ := exists_preimageLattice_eq_colLattice ⟨finAdeleMatrix l * L, h_left⟩
+  obtain ⟨a, -, ha⟩ := isValuationPair_Ô.exists_isPrimitiveMatrix_mul
+    ⟨finAdeleMatrix l * L, h_left⟩
   exact ⟨y, a, ⟨l, hl⟩, hy, by rwa [← H.mul_assoc]⟩
 
 open scoped Classical in
@@ -165,7 +165,9 @@ open scoped Classical in
 basis of `V` over `E`, `a` invertible over `𝔸_f` and `H m` primitive over `Ô` (integral, with an
 integral left inverse); it exists by `exists_isPrimitiveMatrix_mul_finAdeleMatrix`. -/
 @[irreducible]
-def sublatticeBasis (hLH : L * H = 1) (V : Submodule E (σ → E)) :
+def sublatticeBasis {E P σ : Type} [Field E] [NumberField E] [IsCMField E] [Fintype P]
+    [Fintype σ] [DecidableEq σ] [HasPrimitiveRoot5040 E] {L : Matrix σ P (𝔸f E)}
+    {H : Matrix P σ (𝔸f E)} (hLH : L * H = 1) (V : Submodule E (σ → E)) :
     {m : Matrix σ (Fin (finrank E V)) (𝔸f E) //
       IsPrimitiveMatrix (Ô E) (H * m) ∧
       ∃ y : Matrix σ (Fin (finrank E V)) E, ∃ a : GL (Fin (finrank E V)) (𝔸f E),
@@ -222,6 +224,19 @@ lemma exists_finAdeleMatrix_mul_eq_sublatticeBasis_mul (hLH : L * H = 1) {V : Su
   obtain ⟨b, hb⟩ : IsUnit (finAdeleMatrix B) :=
     ((isUnit_iff_isUnit_det B).2 hB_det.isUnit).map (algebraMap E (𝔸f E)).mapMatrix
   exact ⟨a⁻¹ * b * w, by simp [hm, hb, Matrix.mul_assoc]⟩
+
+/-- If `H x w` is integral, the coordinates of `x w` in the saturated lattice basis are integral. -/
+lemma exists_integral_sublatticeBasis_factor (hLH : L * H = 1) {V : Submodule E (σ → E)}
+    {x : Matrix σ (Fin (finrank E V)) E} (hx : colSpan x ≤ V) (hx_det : (xᴴ * x).det ≠ 0)
+    (w : GL (Fin (finrank E V)) (𝔸f E))
+    (h_int : IsIntMatrix (Ô E) (H * (finAdeleMatrix x * w.val))) :
+    ∃ A : GL (Fin (finrank E V)) (𝔸f E), IsIntMatrix (Ô E) A.val ∧
+      finAdeleMatrix x * w.val = (sublatticeBasis hLH V).val * A.val := by
+  obtain ⟨A, hA⟩ := exists_finAdeleMatrix_mul_eq_sublatticeBasis_mul hLH hx hx_det w
+  obtain ⟨l, hl_int, hl⟩ := (isPrimitiveMatrix_mul_sublatticeBasis hLH V).right
+  refine ⟨A, ?_, hA⟩
+  rw [hA, ← Matrix.mul_assoc] at h_int
+  simpa only [← Matrix.mul_assoc, hl, Matrix.one_mul] using hl_int.mul h_int
 
 /-- Let `E` be a CM field containing a primitive `5040`-th root of unity, and let the finite adelic
 matrix `H` have a left inverse `L`. Let `m = sublatticeBasis hLH V` be the chosen `Ô`-basis of the
@@ -283,15 +298,10 @@ lemma sublatticeDiscriminant_mul_index_sq_le (hLH : L * H = 1) (V : Submodule E 
   -- the index of the column lattice of `A` in `Ô ^ s`. It bounds `i`, since `Y H m` maps that
   -- lattice into `K` and `Ô ^ s` onto the span of the columns of `Y H m`.
   subst hs
-  obtain ⟨A, hA⟩ := exists_finAdeleMatrix_mul_eq_sublatticeBasis_mul hLH hx hx_det w
+  obtain ⟨A, hA_int, hA⟩ := exists_integral_sublatticeBasis_factor hLH hx hx_det w h_int
   rw [← sublatticeDiscriminant_sq_mul_genIndex_sq hLH hA]
-  rw [hA] at h_int h_mem
+  rw [hA] at h_mem
   set m : Matrix σ (Fin (finrank E V)) (𝔸f E) := (sublatticeBasis hLH V).val
-  obtain ⟨-, l, hl_int, hl⟩ := isPrimitiveMatrix_mul_sublatticeBasis hLH V
-  -- `A = l H m A` is integral, so `[det A]` is an index of lattices.
-  have hA_int : IsIntMatrix (Ô E) A.val := by
-    have h_prod : IsIntMatrix (Ô E) (l * (H * (m * A.val))) := hl_int.mul h_int
-    rwa [← H.mul_assoc, ← l.mul_assoc, hl, Matrix.one_mul] at h_prod
   let n : ℕ := submoduleIndex (colLattice (Ô E) A.val) (intVectors (Ô E) (Fin (finrank E V)))
   have hn : (n : ℝ) = genIndex A.val.det := submoduleIndex_colLattice_intVectors hA_int
   have hn_ne : n ≠ 0 := Nat.cast_ne_zero.1 (hn.trans_ne (genIndex_pos A.det).ne')
@@ -412,15 +422,15 @@ lemma genIndex_sq_mul_abs_norm_eq [HasPrimitiveRoot5040 E] (u : Gf E κ) {t s : 
 omit [DecidableEq κ] in
 /-- Let `r v` make the columns of `y` orthonormal at each infinite place `v`, with embedding `Φ v`,
 and let `a` be invertible over `𝔸_f`. Then `ideleAbs` of the determinant of `mkAdelicGL (r, a)`,
-times `√([det a]² |N(det yᴴ y)|)`, is at least `1`. Here `[·]` is the generalised index `genIndex`:
+times `√([det a]² |N(det yᴴ y)|)`, is `1`. Here `[·]` is the generalised index `genIndex`:
 at a unit it is the inverse of the factor by which the unit scales Haar measure on the finite
 adeles, and at a non-unit it is `0`. `N` is the norm from `E` to `ℚ`. -/
-lemma one_le_ideleAbs_det_mul_sqrt {s : ℕ} {y : Matrix κ (Fin s) E}
+lemma ideleAbs_det_mul_sqrt_eq_one {s : ℕ} {y : Matrix κ (Fin s) E}
     {r : InfinitePlace E → GL (Fin s) ℂ}
     (hr : ∀ v : InfinitePlace E, (y.map (Φ v) * (r v).val)ᴴ * (y.map (Φ v) * (r v).val) = 1)
     (a : GL (Fin s) (𝔸f E)) :
-    1 ≤ ideleAbs (mkAdelicGL (r, a)).det *
-      √(genIndex a.val.det ^ 2 * |(Algebra.norm ℚ (yᴴ * y).det : ℝ)|) := by
+    ideleAbs (mkAdelicGL (r, a)).det *
+      √(genIndex a.val.det ^ 2 * |(Algebra.norm ℚ (yᴴ * y).det : ℝ)|) = 1 := by
   -- The infinite part cancels the norm of `det yᴴ y`, the finite part the index of `det a`.
   have hr_det (v : InfinitePlace E) : ‖(r v).val.det‖ ^ 2 * ‖Φ v (yᴴ * y).det‖ = 1 := by
     have h_one : (r v).valᴴ * (yᴴ * y).map (Φ v) * (r v).val = 1 := by
@@ -437,7 +447,7 @@ lemma one_le_ideleAbs_det_mul_sqrt {s : ℕ} {y : Matrix κ (Fin s) E}
     congr 1
     exact eq_inv_of_mul_eq_one_right (by simp [← prod_mul_distrib, hr_det])
   rw [ideleAbs_det_mkAdelicGL, ha, h_norm, ← mul_pow, Real.sqrt_sq (by positivity)]
-  exact le_of_eq (by field_simp)
+  field_simp
 
 /-- Let `r v` make the columns of `y` orthonormal at each infinite place `v`, with embedding `Φ v`.
 Then the Euclidean length of `y c` over all infinite places is that of the vectors `(r v)⁻¹ (Φ v c)`
@@ -560,9 +570,9 @@ lemma siegel_lemma (u : Gf E κ) {T : Submodule E (κ → E)} {s : ℕ}
       ∃ r : GL (Fin s) ℂ, (y.map (Φ v) * r.val)ᴴ * (y.map (Φ v) * r.val) = 1 :=
     (exists_orthonormal_mul id (hy_inv.map (Φ v))).imp fun _ ↦ And.right
   choose r hr using h_orth
-  have h_vol : 1 ≤ ideleAbs (mkAdelicGL (r, a)).det * √(genIndex (mᴴ * m).det) := by
+  have h_normalization : ideleAbs (mkAdelicGL (r, a)).det * √(genIndex (mᴴ * m).det) = 1 := by
     rw [← h_jacobi]
-    exact one_le_ideleAbs_det_mul_sqrt hr a
+    exact ideleAbs_det_mul_sqrt_eq_one hr a
   -- Minkowski's second theorem for `(r, a)`: a rational basis `B i` with `a⁻¹ B i` integral and a
   -- bounded product of the lengths of the `r⁻¹ B i`, which are those of the `y B i`.
   obtain ⟨B, hB_det, haB, h_mink⟩ := exists_det_ne_zero_prod_frameLength_le r a
@@ -574,21 +584,19 @@ lemma siegel_lemma (u : Gf E κ) {T : Submodule E (κ → E)} {s : ℕ}
     exact mulVec_mem_baseLattice u (by simpa [Matrix.mul_assoc] using hy_int.mul haB) i
   · have hBi : B i = 0 := hy_inv.injective_mulVec (by simpa using h_zero)
     exact hB_det (det_eq_zero_of_row_eq_zero i (congrFun hBi))
-  · -- Trade the determinant of `(r, a)` for the discriminant by `h_vol`.
+  · -- Insert the determinant and discriminant factors before applying the Minkowski bound.
     have h_rootDiscr_pos : 0 < rootDiscr E := rootDiscr_pos E
     calc
-      _ ≤ (ideleAbs (mkAdelicGL (r, a)).det *
+      _ = (ideleAbs (mkAdelicGL (r, a)).det *
             ∏ i : Fin s, ‖((stdSpace E κ).move (1, u)).archCoords (y *ᵥ B i)‖ ^
               (2 * numInfPlaces E)) * √(genIndex (mᴴ * m).det) := by
-        grw [mul_right_comm, ← h_vol, one_mul, prod_pow]
+        rw [mul_right_comm (ideleAbs (mkAdelicGL (r, a)).det), h_normalization, one_mul, prod_pow]
       _ ≤ (8 * (numInfPlaces E * s) * rootDiscr E) ^ (numInfPlaces E * s) *
           √(genIndex (mᴴ * m).det) := by
         grw [h_mink]
         gcongr
         norm_num
 
--- Keeps definitional checks from unfolding the finite sums.
-seal Finset.univ in
 /-- Siegel's lemma, raised to the power `k + 1` with `k = #κ`, as a bound for one term of the height
 zeta function. A subspace `T` of `E^κ` of codimension `s` is the hermitian orthogonal of `s` nonzero
 vectors `X i` of `E^κ ∩ u Ô^κ` with `(d T)⁻¹ ^ (k + 1) ≤ ∏ (‖X i‖⁻¹ ^ (2 n) C)`, where
@@ -681,8 +689,8 @@ lemma tsum_sublatticeDiscriminant_inv_le (u : Gf E κ) (s : ℕ) :
       grw [← ofReal_prod_of_nonneg fun i _ ↦ h_wt _, h_le]
     _ ≤ ∑' X : Fin s → L, ∏ i, ENNReal.ofReal (wt (X i)) :=
       tsum_comp_le_tsum_of_injective h_inj fun X : Fin s → L ↦ ∏ i, ENNReal.ofReal (wt (X i))
-    _ ≤ ∏ _ : Fin s, ∑' x, ENNReal.ofReal (wt x) :=
-      tsum_prod_le_prod_tsum fun x : L ↦ ENNReal.ofReal (wt x)
+    _ = ∏ _ : Fin s, ∑' x, ENNReal.ofReal (wt x) := by
+      rw [ENNReal.prod_tsum]
     _ ≤ _ := by grw [h_sum, Fin.prod_const, ← ofReal_pow (by positivity), ← pow_mul]
 
 end SiegelLemma

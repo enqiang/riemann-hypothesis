@@ -3,7 +3,7 @@ module
 public import Mathlib.Analysis.CStarAlgebra.ContinuousLinearMap
 public import Mathlib.Analysis.SpecialFunctions.Elliptic.Weierstrass
 public import Mathlib.NumberTheory.ModularForms.Discriminant
-import TauCeti.Analysis.SpecialFunctions.Elliptic.AdditionTheorem
+import TauCeti.Analysis.SpecialFunctions.Elliptic.Torsion
 import Mathlib.Algebra.Order.Star.Real
 import Mathlib.AlgebraicTopology.FundamentalGroupoid.SimplyConnected
 import Mathlib.Analysis.LocallyConvex.AbsConvexOpen
@@ -97,6 +97,7 @@ this says that multiplication by a is an isogeny of degree N from L to M. -/
 
 namespace New
 
+/-- The fundamental period parallelogram area `L.area` of a lattice is strictly positive. -/
 @[simp]
 lemma area_pos : 0 < L.area := by
   -- The area is the absolute value of the determinant of the basis `ω₁, ω₂` against `1, I`.
@@ -106,6 +107,7 @@ open scoped Classical in
 /-- The multiplier of the sigma function: `1` on twice the lattice, `-1` elsewhere. -/
 def sigmaSign (w : ℂ) : ℂ := if w / 2 ∈ L.lattice then 1 else -1
 
+/-- The sigma multiplier sign is an even function: `sigmaSign L (-w) = sigmaSign L w`. -/
 lemma sigmaSign_neg (w : ℂ) : sigmaSign L (-w) = sigmaSign L w := by
   classical
   simp [sigmaSign, neg_div]
@@ -114,6 +116,7 @@ lemma sigmaSign_neg (w : ℂ) : sigmaSign L (-w) = sigmaSign L w := by
     L.hermitianForm l z = Real.pi / L.area * (z * conj l) := by
   simp [hermitianForm, field]
 
+/-- Scalar scaling by 2 on the lattice hermitian form evaluates to twice its value. -/
 lemma two_nsmul_hermitianForm_apply (l z : ℂ) :
     (2 • L.hermitianForm) l z = 2 * L.hermitianForm l z := by
   simp [-hermitianForm_apply]
@@ -135,6 +138,7 @@ lemma exists_riemannForm_periods_eq_sign :
   have abs_im : |(conj L.ω₁ * L.ω₂).im| = L.area := rfl
   simpa [riemannForm_hermitianForm, div_eq_iff (area_pos L).ne'] using eq_or_eq_neg_of_abs_eq abs_im
 
+/-- A half-lattice vector `(m ω₁ + n ω₂)/2` lies in `L.lattice` iff both `m` and `n` are even. -/
 lemma half_mem_lattice_iff_even (m n : ℤ) :
     (m * L.ω₁ + n * L.ω₂) / 2 ∈ L.lattice ↔ Even m ∧ Even n := by
   have split : (m * L.ω₁ + n * L.ω₂) / 2 = (m / 2 : ℚ) * L.ω₁ + (n / 2 : ℚ) * L.ω₂ := by
@@ -598,10 +602,8 @@ lemma New.sigma_two_mul (L : PeriodPair) {z : ℂ} (hz : z ∉ L.lattice) :
   rw [two_mul]
   linear_combination -key
 
-lemma New.derivWeierstrassP_eq_zero_iff (L : PeriodPair) {z : ℂ} (hz : z ∉ L.lattice) :
-    ℘'[L] z = 0 ↔ z + z ∈ L.lattice := by
-  rw [← sigma_eq_zero_iff (L := L), ← two_mul, sigma_two_mul L hz]
-  simp [hz]
+/-! The zeros of the Weierstrass derivative are the points whose double lies in the lattice,
+by `PeriodPair.derivWeierstrassP_eq_zero_iff`. -/
 
 /-- The second derivative of the Weierstrass function ℘ of L: for z outside the lattice,
 ℘′′(z) = 6℘(z)² − g₂/2. -/
@@ -693,13 +695,15 @@ def translatedY (z : ℂ) : ℂ := (℘'[C.periodPair] (z + C.t) - C.a₁ * C.tr
 equals yθ³ off t + Λ, with y = `C.translatedY`. -/
 def translatedYThetaCube : ℂ → ℂ := C.σ * (deriv C.σ * C.θ - C.σ * (deriv C.θ + (C.a₁ / 2) • C.θ))
 
+/-- The Weierstrass derivative vanishes at the distinguished point of order two. -/
+lemma derivWeierstrassP_t_eq_zero : ℘'[C.periodPair] C.t = 0 :=
+  (C.periodPair.derivWeierstrassP_eq_zero_iff C.t).2 (by simpa [two_mul] using C.two_t_mem)
+
 /-- The function `y = C.translatedY`, given by `y(z) = ½(℘′(z + t) − a₁(℘(z + t) − ℘(t)))`, vanishes
 at `0`, since `℘'` vanishes at the point `t` of order two. -/
 @[simp]
 lemma translatedY_zero : C.translatedY 0 = 0 := by
-  have h_two : ℘'[C.periodPair] C.t = 0 :=
-    (derivWeierstrassP_eq_zero_iff C.periodPair C.t_notMem).2 C.two_t_mem
-  simp [translatedY, translatedX, h_two]
+  simp [translatedY, translatedX, C.derivWeierstrassP_t_eq_zero]
 
 end CMLattice
 

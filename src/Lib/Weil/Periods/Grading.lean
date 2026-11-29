@@ -86,9 +86,10 @@ variable {R X X' ι ι' : Type*} {s s' : ℕ} [CommRing R]
   {E : Type*} [Field E] [CMType E] [Fintype ι] [DecidableEq ι] [Fintype X] [DecidableEq X]
   (e' : X' ⊕ Fin s' ≃ ι') (e : X ⊕ Fin s ≃ ι) {ε : ι → ℤˣ} {N : E} (V : Space E ι ε)
 
+omit [CommRing R] in
 /-- The block diagonal matrix with block A from X to X' and block B from string to string,
 reindexed along e and e'. -/
-abbrev gradedBlocks (A : Matrix X' X R) (B : Matrix (Fin s') (Fin s) R) : Matrix ι' ι R :=
+abbrev gradedBlocks [Zero R] (A : Matrix X' X R) (B : Matrix (Fin s') (Fin s) R) : Matrix ι' ι R :=
   (fromBlocks (α := R) A 0 0 B).submatrix e'.symm e.symm
 
 /-- The Gram matrix of X plus a string of length s: identity on X; string vectors a, b with
@@ -130,6 +131,7 @@ def gradeOf (i : ι) : ℤ :=
   (Y.indexEquiv.symm i).elim (0 : X → ℤ) fun a : Fin s ↦ s - 1 - 2 * (a : ℕ)
 
 omit [Fintype X] in
+/-- The grade of an index coming from `X` is `0`. -/
 @[simp]
 lemma gradeOf_inl (a : X) : Y.gradeOf (Y.indexEquiv (Sum.inl a)) = 0 := by simp
 
@@ -223,9 +225,16 @@ def HasDegreeGe {R ι ι' : Type*} [Zero R] (w' : ι' → ℤ) (w : ι → ℤ) 
     (x : Matrix ι' ι R) : Prop :=
   ∀ (b : ι') (a : ι), w' b < w a + d → x b a = 0
 
+/-- Mapping each entry by a zero-preserving map preserves the lower bound on degree. -/
+lemma HasDegreeGe.map {R R' ι ι' F : Type*} [Zero R] [Zero R'] [FunLike F R R']
+    [ZeroHomClass F R R'] {w' : ι' → ℤ} {w : ι → ℤ} {d : ℤ} {A : Matrix ι' ι R}
+    (hA : HasDegreeGe w' w d A) (f : F) : HasDegreeGe w' w d (A.map f) :=
+  fun b a h ↦ by simp [hA b a h]
+
 /-- Degree bounds add: if `x` has degree at least `d` and `y` has degree at least `d'`, then
 `x * y` has degree at least `e` for every `e ≤ d + d'`. -/
-lemma HasDegreeGe.mul {R ι κ : Type*} [CommRing R] {w'' : κ → ℤ} {w' : ι' → ℤ} {w : ι → ℤ}
+lemma HasDegreeGe.mul {R ι κ : Type*} [NonUnitalNonAssocSemiring R]
+    {w'' : κ → ℤ} {w' : ι' → ℤ} {w : ι → ℤ}
     {d d' : ℤ} {y : Matrix ι' ι R} {x : Matrix κ ι' R} (hx : HasDegreeGe w'' w' d x)
     (hy : HasDegreeGe w' w d' y) {e : ℤ} (he : e ≤ d + d') :
     HasDegreeGe w'' w e (x * y) := by
@@ -235,6 +244,8 @@ lemma HasDegreeGe.mul {R ι κ : Type*} [CommRing R] {w'' : κ → ℤ} {w' : ι
   · simp [hx c b hcb]
   · simp [hy b a (by lia)]
 
+/-- The map `V.ratCoordMatrix`, sending `g` to its matrix in rational coordinates, is a topological
+embedding. -/
 @[fun_prop]
 lemma Space.isEmbedding_ratCoordMatrix : Topology.IsEmbedding V.ratCoordMatrix := by
   -- The map is `G.adeleMatrix` followed by conjugation with the point `V.x`.
@@ -247,6 +258,7 @@ lemma Space.mem_Gamma_iff_ratCoordMatrix {g : G E ε} :
     g ∈ V.Γ ↔ ∀ i k : ι, V.ratCoordMatrix g i k ∈ toAdele.range :=
   mem_Gamma_iff_range _
 
+/-- For the standard space on `X`, the matrix of `g` in rational coordinates is `g.adeleMatrix`. -/
 @[simp]
 lemma ratCoordMatrix_stdSpace (g : G E (1 : X → ℤˣ)) :
     (stdSpace E X).ratCoordMatrix g = g.adeleMatrix := by
@@ -309,6 +321,7 @@ instance isClosed_besselGroup : IsClosed (Y.besselGroup : Set (G E ε)) := by
   refine isClosed_of_closure_subset fun g hg i k hik ↦ closure_singleton.le ?_
   exact map_mem_closure (f := (V.ratCoordMatrix · i k)) (by fun_prop) hg fun γ hγ ↦ hγ i k hik
 
+/-- The homomorphism `Y.inclX` is continuous. -/
 @[fun_prop]
 lemma continuous_inclX : Continuous Y.inclX := by
   refine V.isEmbedding_ratCoordMatrix.continuous_iff.2 ?_
@@ -414,6 +427,8 @@ Gram matrix J'. -/
 noncomputable def Space.formAdjoint (y : Matrix ι' ι (𝔸 E)) : Matrix ι ι' (𝔸 E) :=
   V.J⁻¹.map toAdele * yᴴ * V'.J.map toAdele
 
+/-- Taking the adjoint `formAdjoint` from `V'` to `V` of the adjoint from `V` to `V'` returns
+`x`. -/
 lemma Space.formAdjoint_formAdjoint (x : Matrix ι' ι (𝔸 E)) :
     V'.formAdjoint V (V.formAdjoint V' x) = x := by
   simp [conjTranspose_nonsing_inv, conjTranspose_J, ← Matrix.mul_assoc, x.mul_assoc, formAdjoint,
@@ -429,6 +444,7 @@ variable {V : Space E ι ε} {V' : Space E ι' ε'} (Y : Grading V N X s) (Y' : 
 namespace Grading
 
 omit [Fintype X] in
+/-- The grade of the dual index `Y.stringReversal i` is the negative of the grade of `i`. -/
 @[simp]
 lemma gradeOf_stringReversal : ∀ i : ι, Y.gradeOf (Y.stringReversal i) = -Y.gradeOf i := by
   simp +arith [reindex_equiv Y.indexEquiv, stringReversal]
@@ -451,6 +467,7 @@ lemma vecMul_J_apply (y : ι → 𝔸 E) :
   simp [Y.gram_eq, gradedGram, vecMul_apply_eq_sum, reindex_equiv Y.indexEquiv, apply_ite toAdele,
     stringReversal, Matrix.one_apply]
 
+/-- The inverse of the Gram matrix `V.J` is the graded Gram matrix with `N⁻¹` in place of `N`. -/
 lemma J_inv_eq_gradedGram : V.J⁻¹ = gradedGram Y.indexEquiv N⁻¹ := by
   rw [Y.gram_eq]
   refine inv_eq_left_inv ?_
@@ -611,6 +628,8 @@ lemma mul_inv_inclX_besselProj_mem_unipotent (r : Y.besselGroup) :
   let a : Y.besselGroup := ⟨Y.inclX (Y.besselProj r), Y.inclX_mem_besselGroup _⟩
   exact (Y.mem_unipotent_iff_besselProj_eq_one (r * a⁻¹)).2 <| by simp [a, besselProj_inclX]
 
+/-- If an element of the Bessel group lies in `V.Γ`, its projection lies in `Γ` of the standard
+space. -/
 lemma besselProj_mem_Gamma {r : Y.besselGroup} (hr : (r : G E ε) ∈ V.Γ) :
     Y.besselProj r ∈ (stdSpace E X).Γ := by
   rw [mem_Gamma_iff_ratCoordMatrix] at hr ⊢
@@ -668,6 +687,7 @@ namespace New.Space
 /-- For g in G_f, the matrix x_f g x_f⁻¹ of g in rational coordinates. -/
 def ratCoordMatrixFin (g : Gf E ι) : Matrix ι ι (𝔸f E) := V.xFin.val * g * V.xFin⁻¹
 
+/-- The matrix of `g` in rational coordinates is `V.x * g.adeleMatrix * V.x⁻¹`. -/
 lemma ratCoordMatrix_eq (g : G E ε) : V.ratCoordMatrix g = V.x * g.adeleMatrix * V.x⁻¹ := rfl
 
 /-- The finite part of the matrix of g in rational coordinates is the matrix of the finite component
@@ -715,6 +735,7 @@ lemma ratCoordMatrixFin_inclXFin (h : Gf E X) :
   ext (by simp [reindex_equiv Y.indexEquiv, apply_ite, inclXFin, ratCoordMatrixFin_snd,
     ratCoordMatrix_inclX, Matrix.one_apply])
 
+/-- The homomorphism `Y.inclX` sends `(1, h)` to `(1, Y.inclXFin h)`. -/
 lemma inclX_inr (h : Gf E X) : Y.inclX (1, h) = (1, Y.inclXFin h) := by
   -- Compare the matrices in rational coordinates, block by block along `Y.indexEquiv`.
   refine V.isEmbedding_ratCoordMatrix.injective (ext ?_)
@@ -723,6 +744,7 @@ lemma inclX_inr (h : Gf E X) : Y.inclX (1, h) = (1, Y.inclXFin h) := by
   aesop
 
 omit [Fintype X] in
+/-- The finite component of an element of the Bessel group lies in `Y.besselFin`. -/
 lemma snd_mem_besselFin {g : G E ε} (hg : g ∈ Y.besselGroup) : g.2 ∈ Y.besselFin := by
   -- The matrix of `(1, g.2)` is the identity at infinity and the finite part of that of `g`.
   refine Y.mem_besselGroup.2 fun i k h_string h_nonneg hik ↦ ?_
@@ -813,7 +835,7 @@ theorem isIdempotentKernel_dsCoeffInFrame [Nonempty n] (hl_gap : l.HasLargeGap A
 
 end New
 
-/-! ## Degree of T, invariance under the Bessel subgroups, and T†T -/
+/-! ## Degree parts, the degree of T, invariance under the Bessel subgroups, and T†T -/
 
 namespace New.Grading
 
@@ -821,6 +843,53 @@ variable {E ι ι' X X' : Type} [Field E] [CMType E] [Fintype ι] [DecidableEq �
   [DecidableEq ι'] [Fintype X] [DecidableEq X] [Fintype X'] [DecidableEq X']
   {s : ℕ} {ε : ι → ℤˣ} {ε' : ι' → ℤˣ} {N : E} {V : Space E ι ε} {V' : Space E ι' ε'}
   (Y : Grading V N X s) {Y' : Grading V' N X' (s - 1)}
+
+open Matrix
+
+/-- The part of degree `d` of a matrix on the basis of `V`: it keeps the entries `(b, a)` with
+`gradeOf b = gradeOf a + d` and replaces the others by `0`. -/
+def degreePart (d : ℤ) : Matrix ι ι (𝔸 E) →+ Matrix ι ι (𝔸 E) where
+  toFun A := of fun b a ↦ if Y.gradeOf b = Y.gradeOf a + d then A b a else 0
+  map_zero' := Matrix.ext fun b a ↦ by simp
+  map_add' A B := Matrix.ext fun b a ↦ by
+    by_cases h : Y.gradeOf b = Y.gradeOf a + d <;> simp [h]
+
+omit [Fintype X] in
+lemma degreePart_apply (d : ℤ) (A : Matrix ι ι (𝔸 E)) (b a : ι) :
+    Y.degreePart d A b a = if Y.gradeOf b = Y.gradeOf a + d then A b a else 0 := rfl
+
+omit [Fintype X] in
+/-- A matrix that raises grades by at least `d'` has no part of degree `d < d'`. -/
+lemma degreePart_eq_zero {d d' : ℤ} {A : Matrix ι ι (𝔸 E)}
+    (hA : HasDegreeGe Y.gradeOf Y.gradeOf d' A) (hd : d < d') : Y.degreePart d A = 0 := by
+  refine Matrix.ext fun b a ↦ ?_
+  rw [degreePart_apply, Matrix.zero_apply, ite_eq_right_iff]
+  exact fun h_grade ↦ hA b a (by omega)
+
+omit [Fintype X] in
+lemma degreePart_one {d : ℤ} (hd : d ≠ 0) : Y.degreePart d 1 = 0 := by
+  refine Matrix.ext fun b a ↦ ?_
+  rw [degreePart_apply, Matrix.zero_apply, ite_eq_right_iff]
+  exact fun h_grade ↦ one_apply_ne (by rintro rfl; omega)
+
+omit [Fintype X] in
+/-- If the matrices of `u` and `u'` in rational coordinates differ from `1` by terms raising
+grades by at least `d > 0`, their degree-`d` parts add under multiplication.
+The cross term raises grades by at least `d + d`. -/
+lemma degreePart_ratCoordMatrix_mul {d : ℤ} (hd : 0 < d) {u u' : G E ε}
+    (hu : HasDegreeGe Y.gradeOf Y.gradeOf d (V.ratCoordMatrix u - 1))
+    (hu' : HasDegreeGe Y.gradeOf Y.gradeOf d (V.ratCoordMatrix u' - 1)) :
+    Y.degreePart d (V.ratCoordMatrix (u * u')) =
+      Y.degreePart d (V.ratCoordMatrix u) + Y.degreePart d (V.ratCoordMatrix u') := by
+  have h_high : HasDegreeGe Y.gradeOf Y.gradeOf (d + d)
+      ((V.ratCoordMatrix u - 1) * (V.ratCoordMatrix u' - 1)) := hu.mul hu' le_rfl
+  have h_expand : V.ratCoordMatrix (u * u') =
+      (V.ratCoordMatrix u - 1) * (V.ratCoordMatrix u' - 1) +
+        (V.ratCoordMatrix u + V.ratCoordMatrix u') - 1 := by
+    rw [map_mul]
+    noncomm_ring
+  rw [h_expand, map_sub, map_add, map_add, Y.degreePart_eq_zero h_high (by omega),
+    Y.degreePart_one hd.ne', zero_add, sub_zero]
 
 omit [Fintype X] [Fintype X'] in
 /-- For s' = s − 1, the map T = `New.Grading.stringMap` lowers weights by at most 1. -/

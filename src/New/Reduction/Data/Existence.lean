@@ -3,9 +3,9 @@ module
 import Mathlib.Algebra.Order.Star.Int
 import Mathlib.Algebra.Order.Star.Real
 import Mathlib.Algebra.Ring.IsFormallyReal
-import Mathlib.Combinatorics.Additive.AP.Three.Behrend
 import Mathlib.NumberTheory.SumTwoSquares
 import Mathlib.RingTheory.ZMod.UnitsCyclic
+import TauCeti.Combinatorics.Additive.NoRelation
 public import New.Reduction.Data.AdmissibleData
 import Lib.Analytic.Primes
 
@@ -19,7 +19,7 @@ field, the places, the scales and the primes in turn.
 
 * `New.Parameters.IsAdmissibleData`: admissible data, with explicit values of the ranks and scales
   and any `b`-places and primes that have the required properties.
-* `New.eventually_exists_data_of_isAdmissibleData`: at every large `x` such data give the ranks,
+* `New.Parameters.IsAdmissibleData.exists_hasFields`: at a large scale such data give the ranks,
   scales and tower exponent (`New.Data.HasFields`) of the data `New.Data`.
 * `New.eventually_exists_data`: admissible data exist at every large `x`.
 
@@ -33,22 +33,12 @@ Notions from other files:
 * `P.IsSparse s L T`: no places `σ, τ, ρ` in `T` have `τ / σ ≡ ± ℓ ^ i` and `ρ / σ ≡ ± ℓ ^ j` modulo
   the part of `q₁` prime to `ℓ`, for a prime `ℓ ≤ L` and `0 < i < j < l₀`.
 * `P.q₂ s = (q₀ d) ^ (s + 6)`; its square, written `q₂²`, is the modulus of the primes to be found.
+* `TauCeti.exists_eq_and_eq_of_add_mul_modEq` gives the sets of Behrend's type: if `(L H) ^ n ≤ o`,
+  at least `H ^ n / (n H ^ 2)` numbers below `o` such that a congruence
+  `(α + α') e₂ ≡ α e₁ + α' e₃` modulo `o` between three of them, with `α, α' > 0` and
+  `α + α' ≤ L`, forces `e₁ = e₂ = e₃`.
 * `P.logLevelMin s m κ M L` is `log N₋`, where `N₋ = κ̄ ^ m (M rd_E / 2π) ^ (m - 1) b ^ (-15 / 2)`,
   `κ̄` being the geometric mean of the weights `κ`, `rd_E` the root discriminant and `L = log b`.
-
-## Relation to the literature
-
-Alon–Shapira, *A characterization of easily testable induced subgraphs* (2006),
-[Lemma 4.1, pp. 6–7 of the authors' version](https://web.math.princeton.edu/~nalon/PDFS/testindfull2.pdf#page=6),
-construct one set of integers on which every equation `a x + b y = (a + b) z` with
-`1 ≤ a, b ≤ h` has only the solutions `x = y = z`. Their proof uses Behrend's digit sphere
-(PNAS 32, 1946). Shapira, *Behrend-type constructions for sets of linear equations*
-(Acta Arith. 2006), also treats individual equations and systems of equations.
-
-`exists_three_term_free` bounds the sum of the positive weights by `L` and states the result
-modulo `o`, with a prescribed digit count `n` and digit bound `H`. Both weighted sums have
-base-`L * H` digits less than `L * H`, so their values are below `(L * H) ^ n ≤ o` and a
-congruence gives an equality. The sphere count gives the bound `H ^ n / (n * H ^ 2)`.
 -/
 
 @[expose] public section
@@ -67,66 +57,7 @@ bound for `log N₋` is used as well.
 
 namespace New
 
-open Finset Behrend Real Filter NumberField ClassGroup NeZero QuadField
-
-/-- A sphere is strictly convex: if three integer vectors of equal squared length satisfy
-`(α + α') v = α u + α' w` with `α, α' > 0`, they are equal. -/
-lemma eq_of_add_mul_eq_of_sum_sq_eq {ι : Type*} [Fintype ι] {α α' : ℕ} {u v w : ι → ℕ}
-    (hα : 0 < α) (hα' : 0 < α') (h_coord : ∀ l : ι, ((α : ℤ) + α') * v l = α * u l + α' * w l)
-    (huv_sq : ∑ l : ι, u l ^ 2 = ∑ l : ι, v l ^ 2)
-    (hvw_sq : ∑ l : ι, v l ^ 2 = ∑ l : ι, w l ^ 2) : u = v ∧ v = w := by
-  -- the three squared lengths agree, so `α α' ∑ (u l - w l) ^ 2 = 0`
-  have h_sq : ∑ l, (α * α' : ℤ) * (u l - w l : ℤ) ^ 2 = 0 := by
-    zify at huv_sq hvw_sq
-    calc _ = ∑ l, ((α + α') * (α * (u l : ℤ) ^ 2 + α' * (w l : ℤ) ^ 2) -
-            ((α + α') * v l) ^ 2) := sum_congr rfl fun l _ ↦ by grind [h_coord l]
-      _ = 0 := by
-          simp only [mul_pow, sum_sub_distrib, sum_add_distrib, ← mul_sum, huv_sq, ← hvw_sq]
-          ring
-  obtain rfl : u = w := funext fun l ↦ by
-    simpa [hα.ne', hα'.ne', sub_eq_zero] using
-      (sum_eq_zero_iff_of_nonneg fun l _ ↦ by positivity).1 h_sq l (mem_univ l)
-  have h_eq : u = v := funext fun l ↦ by nlinarith [h_coord l]
-  exact ⟨h_eq, h_eq.symm⟩
-
-/-- **Behrend's sets.** If `0 < L` and `(L H) ^ n ≤ o`, there is a set `S` of at least
-`H ^ n / (n H ^ 2)` integers in `[0, o)` such that a congruence `(α + α') e₂ ≡ α e₁ + α' e₃`
-modulo `o`, with `e₁, e₂, e₃ ∈ S`, `α, α' > 0` and `α + α' ≤ L`, forces `e₁ = e₂ = e₃`. -/
-lemma exists_three_term_free {n H L o : ℕ} (hL : 0 < L) (ho : (L * H) ^ n ≤ o) :
-    ∃ S : Finset ℕ,
-      (∀ e ∈ S, e < o) ∧
-      (H ^ n / (n * H ^ 2) : ℝ) ≤ #S ∧
-      ∀ e₁ ∈ S, ∀ e₂ ∈ S, ∀ e₃ ∈ S, ∀ α α' : ℕ, 0 < α → 0 < α' → α + α' ≤ L →
-        (α + α') * e₂ ≡ α * e₁ + α' * e₃ [MOD o] → e₁ = e₂ ∧ e₂ = e₃ := by
-  -- Take the integers whose digits in base `L * H` form a vector on a large sphere in
-  -- `{0, …, H - 1} ^ n`. A congruence between three of them is an equation between digit vectors,
-  -- which makes one a mean of the other two; on a sphere this forces equality.
-  obtain ⟨k, hk⟩ := exists_large_sphere n H
-  -- `map (L * H) v` is the number with digits `v` in base `L * H`
-  have h_lt (v : Fin n → ℕ) (hv : ∀ l : Fin n, v l < L * H) : map (L * H) v < o :=
-    calc ∑ l : Fin n, v l * (L * H) ^ (l : ℕ) < (L * H) ^ n :=
-          (finFunctionFinEquiv fun l : Fin n ↦ ⟨v l, hv l⟩).isLt
-      _ ≤ o := ho
-  have h_sphere {v : Fin n → ℕ} :
-      v ∈ sphere n H k ↔ (∀ l : Fin n, v l < H) ∧ ∑ l : Fin n, v l ^ 2 = k := by
-    simp [sphere, Behrend.mem_box]
-  have h_digit (v : Fin n → ℕ) (hv : v ∈ sphere n H k) (l : Fin n) : v l < L * H :=
-    ((h_sphere.1 hv).1 l).trans_le (Nat.le_mul_of_pos_left H hL)
-  refine ⟨(sphere n H k).image (map (L * H)), forall_mem_image.2 fun v hv ↦ h_lt v (h_digit v hv),
-    by simpa [card_image_of_injOn (map_injOn.mono (s₁ := (sphere n H k : Set (Fin n → ℕ)))
-      fun v hv ↦ h_digit v (Finset.mem_coe.1 hv))] using hk, ?_⟩
-  simp only [forall_mem_image, h_sphere]
-  rintro u ⟨hu, hu_sq⟩ v ⟨hv, hv_sq⟩ w ⟨hw, hw_sq⟩ α α' hα hα' h_sum h_cong
-  -- both sides of the congruence have digits below `L * H`, so they are equal digit by digit
-  have h_left (l : Fin n) : ((α + α') • v) l < L * H :=
-    show (α + α') * v l < L * H by nlinarith [hv l]
-  have h_right (l : Fin n) : (α • u + α' • w) l < L * H :=
-    show α * u l + α' * w l < L * H by nlinarith [hu l, hw l]
-  have h_mean : (α + α') • v = α • u + α' • w := by
-    refine map_injOn h_left h_right (Nat.ModEq.eq_of_lt_of_lt ?_ (h_lt _ h_left) (h_lt _ h_right))
-    simpa only [map_add, map_nsmul, smul_eq_mul] using h_cong
-  exact (eq_of_add_mul_eq_of_sum_sq_eq hα hα' (fun l ↦ mod_cast congrFun h_mean l)
-    (hu_sq.trans hv_sq.symm) (hv_sq.trans hw_sq.symm)).imp (congrArg _) (congrArg _)
+open Finset Real Filter NumberField ClassGroup NeZero QuadField
 
 /-- The infinite places `P.Φ s` of `E = P.E s` form the group `(ℤ/q₁)ˣ`, `q₁ = P.q₁ s`;
 `P.placeOfInt s ν` is the place of the residue of an integer `ν` prime to `q₁`, and `P.placeClass`
@@ -165,6 +96,20 @@ lemma Parameters.placeClass_sq_eq (P : Parameters) {s ℓ i q : ℕ} (hℓ : ℓ
   rw [h_val, hy, map_mul, map_pow, map_intCast, map_natCast, mul_pow, ← Int.cast_pow,
     Int.isUnit_sq ε.isUnit, Int.cast_one, one_mul, ← pow_mul']
 
+/-- If two places have classes `±ℓⁱ` and `±ℓʲ`, raising their classes to powers `2j` and
+`2i` gives the same residue modulo every divisor of `q₁` coprime to `ℓ`. Squaring removes
+both signs, leaving `ℓ ^ (2 * i * j)` on each side. -/
+lemma Parameters.placeClass_pow_eq_of_two_returns (P : Parameters) {s ℓ i j q : ℕ}
+    (hℓ : ℓ.Prime) {u v : P.Φ s} {ε δ : ℤˣ}
+    (hu : (P.placeClass (Nat.ordCompl_dvd (P.q₁ s) ℓ) u).val = (ε : ℤ) * ℓ ^ i)
+    (hv : (P.placeClass (Nat.ordCompl_dvd (P.q₁ s) ℓ) v).val = (δ : ℤ) * ℓ ^ j)
+    (hq : q ∣ P.q₁ s) (hcop : ℓ.Coprime q) :
+    P.placeClass hq u ^ (2 * j) = P.placeClass hq v ^ (2 * i) := by
+  have hi := P.placeClass_sq_eq hℓ hu hq hcop
+  have hj := P.placeClass_sq_eq hℓ hv hq hcop
+  simp only [Units.ext_iff, Units.val_pow_eq_pow_val, pow_mul _ 2, hi, hj]
+  ring
+
 /-- In a commutative group, `(g ^ e₂ / g ^ e₁) ^ (a + b) = (g ^ e₃ / g ^ e₁) ^ b` forces
 `(a + b) e₂ ≡ a e₁ + b e₃` modulo the order of `g`. -/
 lemma modEq_orderOf_of_div_pow_eq {G : Type*} [CommGroup G] {g : G} {e₁ e₂ e₃ a b : ℕ}
@@ -194,8 +139,9 @@ lemma Parameters.exists_large_isSparse (P : Parameters) {s n H L : ℕ}
   obtain ⟨v, hv, h_order_g⟩ := P.exists_orderOf_placeClass_eq s
   let ψ : P.Φ s →* (ZMod (2 ^ (s + v)))ˣ := P.placeClass hv
   -- Behrend's set `S` of exponents below the order of `ψ g`, for the weights up to `2 l₀`
-  obtain ⟨S, h_lt, h_card, h_free⟩ := exists_three_term_free (o := orderOf (ψ g))
-    (by linarith [mul_lt_l₀ s]) (h_room.trans h_order_g.ge)
+  obtain ⟨S, h_lt, h_card, h_free⟩ := TauCeti.exists_eq_and_eq_of_add_mul_modEq
+    (o := orderOf (ψ g)) (by linarith [mul_lt_l₀ s]) (h_room.trans h_order_g.ge)
+  push_cast at h_card
   -- the places `-g ^ e` are distinct modulo `2 ^ (s + v)`, and `≡ -1` modulo `3 l₀ q₀`
   let place (e : ℕ) : P.Φ s := P.placeOfInt s (-1) * g ^ e
   have h_inj : Set.InjOn place S := fun e he e' he' h ↦
@@ -229,13 +175,8 @@ lemma Parameters.exists_large_isSparse (P : Parameters) {s n H L : ℕ}
   · -- `ℓ` odd: modulo `2 ^ (s + v)`, the `2 j`-th power of the first ratio and the `2 i`-th
     -- power of the second are both `ℓ ^ (2 i j)`
     have h_coprime_two (k : ℕ) : ℓ.Coprime (2 ^ k) := .pow_right _ (by simpa using h_odd)
-    have h_sq_i : (ψ (place e₂ / place e₁)).val ^ 2 = (ℓ : ZMod (2 ^ (s + v))) ^ (2 * i) :=
-      P.placeClass_sq_eq hℓ h_ratio_i hv (h_coprime_two _)
-    have h_sq_j : (ψ (place e₃ / place e₁)).val ^ 2 = (ℓ : ZMod (2 ^ (s + v))) ^ (2 * j) :=
-      P.placeClass_sq_eq hℓ h_ratio_j hv (h_coprime_two _)
-    have h_rel : ψ (place e₂ / place e₁) ^ (2 * j) = ψ (place e₃ / place e₁) ^ (2 * i) := by
-      simp only [Units.ext_iff, Units.val_pow_eq_pow_val, pow_mul _ 2, h_sq_i, h_sq_j]
-      ring
+    have h_rel : ψ (place e₂ / place e₁) ^ (2 * j) = ψ (place e₃ / place e₁) ^ (2 * i) :=
+      P.placeClass_pow_eq_of_two_returns hℓ h_ratio_i h_ratio_j hv (h_coprime_two _)
     -- compare exponents of `g`: `2 j e₂ ≡ 2 (j - i) e₁ + 2 i e₃`
     obtain ⟨a, ha, rfl⟩ : ∃ a > 0, a + i = j := ⟨j - i, by omega, by omega⟩
     have h_cong : (2 * a + 2 * i) * e₂ ≡ 2 * a * e₁ + 2 * i * e₃ [MOD orderOf (ψ g)] := by
@@ -597,7 +538,7 @@ structure Parameters.IsAdmissibleData (P : Parameters) (x : ℕ) (W : ℝ) (m r 
   N_modEq_one : N ≡ 1 [MOD P.q₂ s ^ 2]
   /-- `log N₋ ≤ log N ≤ log N₋ + √(log b)`, for the weights `b` on `T` and `x b / x₁` elsewhere. -/
   log_N_mem :
-    let κ (τ : P.Φ s) : ℕ := if τ ∈ T then b else x * b / ⌊exp W⌋₊
+    let κ := P.placeWeight T x ⌊exp W⌋₊ b
     log N ∈ Set.Icc (P.logLevelMin s m κ (g 0 * g 1) (log b))
       (P.logLevelMin s m κ (g 0 * g 1) (log b) + √(log b))
   /-- `β` times its complex conjugate is `N`. -/
@@ -778,7 +719,6 @@ lemma Parameters.IsAdmissibleData.exists_hasFields {P : Parameters} {x n m r s b
       levelPrime_modEq_one_q₂_sq := h_adm.levelPrime_modEq_one
       levelPrime_injective := h_adm.levelPrime_injective
       N_modEq_one_q₂_sq := h_adm.N_modEq_one
-      weight τ := if τ ∈ T then b else x * b / ⌊exp W⌋₊
       exp_logX := exp_log hx_pos
       exp_logX₁ := exp_log (mod_cast Nat.floor_pos.2 (one_le_exp (by linarith)))
       exp_logB := hb_eq
@@ -789,29 +729,13 @@ lemma Parameters.IsAdmissibleData.exists_hasFields {P : Parameters} {x n m r s b
       log_logX₁_le_log_logB := by linarith
       m_mem := ⟨hm_lower, hm_upper⟩, r_mem := ⟨hr_lower, hr_upper⟩
       exists_m_eq_two_pow := ⟨e, hm_pow, hs_eq⟩, exists_r_eq_three_pow := hr_pow
-      towerExp_le := hs, dvd_natB := hb_dvd, weight_eq _ := rfl
+      towerExp_le := hs, dvd_natB := hb_dvd
       placeClass_of_mem_bPlaces := h_adm.placeClass_eq_neg_one
       towerDeg_le_card_bPlaces_mul := h_adm.towerDeg_le
       levelPrime_mem i := by simpa only [hb_eq] using h_adm.levelPrime_mem i
       piMBar_mul_star := h_adm.α_mul_star, piN_mul_star := h_adm.β_mul_star }
   have h_fields : D.HasFields x W m r s b := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   exact ⟨D, h_fields, hx₁_lower, h_log_b⟩
-
-/-- **Admissible data are fields of the data.** Let `0 < ε < 1 / 100`. For every large enough
-integer `x`, any admissible data (`Parameters.IsAdmissibleData`) at `x` and `W = x ^ (ε / 6)` give
-the ranks, scales and tower exponent of some `D : Data P` (`Data.HasFields`). This `D` has
-`x ^ (ε / 6) - 1 ≤ D.logX₁`, and `D.logB` lies in `[x ^ ε, x ^ ε + 1]`. -/
-theorem eventually_exists_data_of_isAdmissibleData (P : Parameters) {ε : ℝ} (hε : 0 < ε)
-    (hε_lt : ε < 1 / 100) :
-    ∀ᶠ x : ℕ in atTop, ∀ (m r s b : ℕ) (T : Finset (P.Φ s)) (g : Fin 2 → ℕ) (α : 𝓞 P.K) (N : ℕ)
-      (β : 𝓞 (P.E s)), P.IsAdmissibleData x ((x : ℝ) ^ (ε / 6)) m r s b T g α N β →
-      ∃ D : Data P,
-        D.HasFields x ((x : ℝ) ^ (ε / 6)) m r s b ∧
-        (x : ℝ) ^ (ε / 6) - 1 ≤ D.logX₁ ∧
-        D.logB ∈ Set.Icc ((x : ℝ) ^ ε) ((x : ℝ) ^ ε + 1) := by
-  obtain ⟨n, h_scale⟩ := P.exists_eventually_isLargeScale hε hε_lt
-  filter_upwards [h_scale] with x hx m r s b T g α N β h_adm
-  simpa only [rpow_div_six_pow_six] using h_adm.exists_hasFields hx
 
 /-- Let `W` be a large scale for `y = log x` with exponent `n`. Let the windows `[U, U + W]` with
 `W ≤ U ≤ W ^ (n + 7)` hold logarithms of primes `≡ 1` modulo the powers `(q₀ d) ^ k ≤ W ^ (n + 7)`,
@@ -855,9 +779,10 @@ lemma Parameters.IsLargeScale.exists_isAdmissibleData {P : Parameters} {x n : �
   have hx_le : x ≤ ⌊exp W⌋₊ := Nat.le_floor ((log_le_iff_le_exp hx_pos).1 (by linarith))
   have hb_ge : ⌊exp W⌋₊ ≤ b :=
     Nat.le_of_dvd (mod_cast (exp_pos L).trans_eq hb_eq) (dvd_of_mul_left_dvd hb.1.1)
-  let κ (τ : P.Φ s) : ℕ := if τ ∈ T then b else x * b / ⌊exp W⌋₊
+  let κ := P.placeWeight T x ⌊exp W⌋₊ b
   have hκ (τ : P.Φ s) : (κ τ : ℝ) ∈ Set.Icc 1 (exp L) := by
-    simpa [hb_eq] using ite_mul_div_mem_Icc (mod_cast hx_pos) hx_le hb_ge (τ ∈ T)
+    simpa [hb_eq] using (show κ τ ∈ Set.Icc 1 b from
+      ite_mul_div_mem_Icc (mod_cast hx_pos) hx_le hb_ge (τ ∈ T))
   -- primes and level, from windows that start in `[L, 24 m L] ⊆ [W, W ^ (n + 7)]`
   replace h_window (U : ℝ) (h_lower : L ≤ U) (h_upper : U ≤ 24 * m * L) :
       ∃ p : ℕ, p.Prime ∧ p ≡ 1 [MOD P.q₂ s ^ 2] ∧ log p ∈ Set.Icc U (U + W) := by

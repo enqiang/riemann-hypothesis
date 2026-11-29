@@ -244,10 +244,10 @@ private lemma New.exists_linear_logDeriv_of_periodic {V : Type} [FinComplexSpace
     exact smul_right_injective _ (mul_ne_zero two_ne_zero (W_ne _)) (h_left.unique h_right)
   -- A map that is differentiable at `0` and commutes with doubling is linear.
   have P_lin : ∀ u : V × V, P u = fderiv ℂ P 0 u :=
-    eq_fderiv_of_double P
+    eq_fderiv_of_smul P
       (((W_an 0).differentiableAt.inv (W_ne 0)).smul
         ((W_an 0).fderiv.differentiableAt.clm_comp (differentiableAt_const _)))
-      P_double
+      (a := (2 : ℂ)) (by simp) (fun x ↦ by simpa only [two_smul] using P_double x)
   exact ⟨fderiv ℂ P 0, fun x y ↦ by simpa only [← P_lin] using hP x y⟩
 
 /-- Let `W` have no zero and a linear logarithmic derivative `T` in the second variable. A function
@@ -504,7 +504,7 @@ lemma New.Uniformisation.appell_humbert {A : Over (AlgebraicGeometry.Spec (CommR
   let s := snd A A
   let X := (((N.pull p.1).mul (N.pull s.1)).pow 2).mul
     ((N.pull (p + s).1).mul (N.pull (p - s).1)).inv
-  let ⟨w, (hw : X.IsFrame w)⟩ := picClass_eq_iff.1 (by simpa using! (h_par p s).symm)
+  obtain ⟨w, hw⟩ : ∃ w, X.IsFrame w := picClass_eq_iff.1 (by simpa using! (h_par p s).symm)
   -- A chart `J x` of `N` at each point; `Φ x y` changes from the chart at `y` to the chart at `x`.
   have h_cover (x : ComplexPoint A) : ∃ i : ι, LandsIn x.1 (N.opens i) := N.exists_landsIn x.1
   choose J hJ using h_cover

@@ -26,8 +26,8 @@ with coefficients in the ring of integers of `ℂ_[p]`.
 * `New.padicValNat_factorial_mem_Icc`: `n / (p - 1) - v_p(n!)` lies in `[0, K]` for `n < p ^ K`.
 
 Notions from other files:
-* `New.jet`: the bilinear pairing `P(∂)F(0)` of a polynomial `P` with a power series `F`, the sum
-  over exponents `d` of `d!` times the product of the `d`-th coefficients of `P` and `F`.
+* `MvPolynomial.jetPairing`: the pairing `P(∂)F(0)` of a polynomial `P` with a power series `F`,
+  the sum over exponents `d` of `d!` times the product of the `d`-th coefficients of `P` and `F`.
 * `New.linearSeries`: the linear form `∑ c_i z_i`, as a power series in the variables `z_i`.
 * `New.linSubst`: for a matrix `M` over `R`, the `R`-algebra map of polynomial rings that sends
   `X_b` to `∑_t M_(t b) X_t`.
@@ -71,6 +71,17 @@ noncomputable def linearSeries {ι R : Type*} [Fintype ι] [CommSemiring R] (c :
     MvPowerSeries ι R :=
   ∑ i : ι, c i • MvPowerSeries.X i
 
+/-- Scaling the coefficients of a linear form scales its power series by the same scalar. -/
+lemma linearSeries_smul {ι R : Type*} [Fintype ι] [CommSemiring R] (a : R) (c : ι → R) :
+    linearSeries (a • c) = a • linearSeries c := by
+  simp [linearSeries, Finset.smul_sum, mul_smul]
+
+/-- Summing the coefficients of finitely many linear forms sums their power series. -/
+lemma linearSeries_sum {ι J R : Type*} [Fintype ι] [CommSemiring R] (s : Finset J) (c : J → ι → R) :
+    linearSeries (∑ j ∈ s, c j) = ∑ j ∈ s, linearSeries (c j) := by
+  simp only [linearSeries, Finset.sum_apply, Finset.sum_smul]
+  rw [Finset.sum_comm]
+
 variable {σ : Type*} {R S : Type*} [CommRing R] [CommRing S] {p : ℕ} [Fact p.Prime]
 
 /-- A power series `f` in one variable over `ℂ_[p]` comes from a series over the ring of integers
@@ -104,9 +115,33 @@ end New
 
 end IntegralSeries
 
+/-! ## Rescaling after substitution -/
+
+/-- Rescaling the result of a substitution rescales every image of a variable. -/
+lemma MvPowerSeries.rescale_subst {σ τ R S : Type*} [CommRing R] [CommRing S] [Algebra R S]
+    (a : τ → S) {v : σ → MvPowerSeries τ S} (hv : MvPowerSeries.HasSubst v)
+    (f : MvPowerSeries σ R) :
+    MvPowerSeries.rescale a (f.subst v) = f.subst (fun i ↦ MvPowerSeries.rescale a (v i)) := by
+  rw [MvPowerSeries.rescale_eq_subst,
+    MvPowerSeries.subst_comp_subst_apply hv (MvPowerSeries.HasSubst.smul_X a)]
+  congr 1
+  funext i
+  rw [← MvPowerSeries.rescale_eq_subst]
+
+open PowerSeries in
+/-- Substituting `a X` in `f(T)` gives `f(T(a X))`, if `T(0) = 0`. -/
+lemma New.rescale_subst {R S : Type*} [CommRing R] [CommRing S] [Algebra R S]
+    {a : S} {T : S⟦X⟧} (hT₀ : T.constantCoeff = 0) {f : R⟦X⟧} :
+    rescale a (f.subst T) = f.subst (rescale a T) := by
+  have hT : PowerSeries.HasSubst T := .of_constantCoeff_zero' hT₀
+  simpa only [PowerSeries.rescale_eq, PowerSeries.subst_def] using
+    MvPowerSeries.rescale_subst (fun _ : Unit ↦ a) hT.const f
+
 /-! ## The chain rule and jets of linear substitutions -/
 
 section JetChainRule
+
+open MvPolynomial (jetPairing jetPairing_eq_sum jetPairing_mul_X)
 
 open MvPowerSeries Finset WithPiTopology
 
@@ -117,7 +152,7 @@ along `linSubst M P`, the polynomial `P(Mᵀ x)`. -/
 lemma New.jet_subst_linearSeries {ι κ R : Type} [CommRing R] [Fintype ι] [Fintype κ]
     (M : Matrix ι κ R) (P : MvPolynomial κ R) :
     ∀ F : MvPowerSeries ι R,
-      jet R P (subst (fun i : ι ↦ linearSeries (M i)) F) = jet R (linSubst M P) F := by
+      jetPairing P (subst (fun i : ι ↦ linearSeries (M i)) F) = jetPairing (linSubst M P) F := by
   classical
   have hM : HasSubst fun i : ι ↦ linearSeries (M i) :=
     hasSubst_of_constantCoeff_zero fun i ↦ constantCoeff_linearSeries (M i)
@@ -129,7 +164,7 @@ lemma New.jet_subst_linearSeries {ι κ R : Type} [CommRing R] [Fintype ι] [Fin
       · simp
       obtain ⟨i, hi⟩ : ∃ i : ι, d i ≠ 0 := Finsupp.ne_iff.1 hd
       simp [Finsupp.prod_fintype, prod_eq_zero (mem_univ i), hi]
-    simp [jet_eq_sum, h_const]
+    simp [jetPairing_eq_sum, h_const]
   | add P Q hP hQ => simp [hP, hQ]
   | mul_X P k hP =>
     intro F
@@ -140,8 +175,8 @@ lemma New.jet_subst_linearSeries {ι κ R : Type} [CommRing R] [Fintype ι] [Fin
       simp [linearSeries, pderiv_X, Pi.single_apply]
     have h_lin : linSubst M (P * .X k) = ∑ i : ι, M i k • (linSubst M P * .X i) := by
       simp [linSubst, mul_sum]
-    simp only [h_lin, map_sum, map_smul, LinearMap.sum_apply, LinearMap.smul_apply, jet_mul_X,
-      h_chain, hP]
+    simp only [h_lin, map_sum, map_smul, LinearMap.sum_apply, LinearMap.smul_apply,
+      jetPairing_mul_X, h_chain, hP]
 
 end JetChainRule
 
@@ -155,18 +190,19 @@ namespace New
 
 variable {p : ℕ} [hp : Fact p.Prime] {σ : Type*}
 
-/-- The series `exp a`, obtained by substituting `a` into the exponential series over `ℂ_[p]`. It is
-meaningful when `a` has no constant term. -/
-noncomputable abbrev expSubst (a : MvPowerSeries σ ℂ_[p]) : MvPowerSeries σ ℂ_[p] :=
-  (exp ℂ_[p]).subst a
+/-- The series `exp a`, obtained by substituting `a` into the exponential series over a
+`ℚ`-algebra `R`. It is meaningful when `a` has no constant term. -/
+noncomputable abbrev expSubst {R : Type*} [CommRing R] [Algebra ℚ R] (a : MvPowerSeries σ R) :
+    MvPowerSeries σ R :=
+  (exp R).subst a
 
 /-- The functional equation `exp (a + b) = exp a * exp b` for series `a`, `b` without constant
-term. -/
-lemma expSubst_add (a : MvPowerSeries σ ℂ_[p]) {b : MvPowerSeries σ ℂ_[p]}
-    (ha : a.constantCoeff = 0) (hb : b.constantCoeff = 0) :
+term over a characteristic-zero field. -/
+lemma expSubst_add {R : Type*} [Field R] [CharZero R] (a : MvPowerSeries σ R)
+    {b : MvPowerSeries σ R} (ha : a.constantCoeff = 0) (hb : b.constantCoeff = 0) :
     expSubst (a + b) = expSubst a * expSubst b := by
   -- The universal case in two variables: `exp (X 0 + X 1) = exp (X 0) * exp (X 1)`.
-  have h_univ : expSubst (.X 0 + .X 1 : MvPowerSeries (Fin 2) ℂ_[p]) =
+  have h_univ : expSubst (.X 0 + .X 1 : MvPowerSeries (Fin 2) R) =
       expSubst (.X 0) * expSubst (.X 1) := by
     ext e
     -- The coefficients agree: `(m + n).choose m / (m + n)! = 1 / m! * (1 / n!)`.
@@ -176,7 +212,7 @@ lemma expSubst_add (a : MvPowerSeries σ ℂ_[p]) {b : MvPowerSeries σ ℂ_[p]}
   -- Substituting `a` for `X 0` and `b` for `X 1` commutes with the exponential.
   have hab : MvPowerSeries.HasSubst ![a, b] :=
     MvPowerSeries.hasSubst_of_constantCoeff_zero (by simp [ha, hb])
-  have h_comm (F : MvPowerSeries (Fin 2) ℂ_[p]) (hF : F.constantCoeff = 0) :
+  have h_comm (F : MvPowerSeries (Fin 2) R) (hF : F.constantCoeff = 0) :
       (expSubst F).subst ![a, b] = expSubst (F.subst ![a, b]) :=
     -- `PowerSeries.subst` is `MvPowerSeries.subst` for a family indexed by `Unit`
     MvPowerSeries.subst_comp_subst_apply (HasSubst.of_constantCoeff_zero hF).const hab _
@@ -185,8 +221,8 @@ lemma expSubst_add (a : MvPowerSeries σ ℂ_[p]) {b : MvPowerSeries σ ℂ_[p]}
 
 /-- The exponential of a finite sum of series without constant term is the product of their
 exponentials. -/
-lemma expSubst_sum {I : Type*} {t : Finset I} {a : I → MvPowerSeries σ ℂ_[p]}
-    (h_const : ∀ i : I, (a i).constantCoeff = 0) :
+lemma expSubst_sum {R I : Type*} [Field R] [CharZero R] {t : Finset I}
+    {a : I → MvPowerSeries σ R} (h_const : ∀ i : I, (a i).constantCoeff = 0) :
     expSubst (t.sum a) = ∏ i ∈ t, expSubst (a i) := by
   induction t using Finset.cons_induction with
   | empty => simp [subst_zero_eq_C_constantCoeff]
@@ -218,8 +254,8 @@ lemma padicValNat_factorial_mem_Icc {n K : ℕ} (hn : n < p ^ K) :
     (TauCeti.div_sub_log_le_multiplicity_factorial p n)
 
 /-- Substituting `a` into the rescaled series `f(c X)` is substituting `c • a` into `f`. -/
-lemma subst_rescale_eq_subst_smul {c : ℂ_[p]} (a : MvPowerSeries σ ℂ_[p]) (ha : HasSubst a)
-    (f : ℂ_[p]⟦X⟧) :
+lemma subst_rescale_eq_subst_smul {R : Type*} [CommRing R] {c : R} (a : MvPowerSeries σ R)
+    (ha : HasSubst a) (f : R⟦X⟧) :
     (rescale c f).subst a = f.subst (c • a) := by
   rw [rescale_eq_subst, subst_comp_subst_apply (.smul_X' c) ha, subst_smul ha, subst_X ha]
 
@@ -237,10 +273,10 @@ open MvPolynomial Finsupp
 are renamed along an injective map `e` of variables; `Q` is the renamed polynomial. -/
 lemma New.jet_rename {σ τ R : Type} (e : σ ↪ τ) [CommRing R] {P : MvPolynomial σ R}
     {Q : MvPolynomial τ R} (h : rename e P = Q) (F : MvPowerSeries σ R) :
-    jet R Q (F.rename e) = jet R P F := by
+    jetPairing Q (F.rename e) = jetPairing P F := by
   subst h
   induction P using MvPolynomial.induction_on' with
-  | monomial d r => simp [rename_monomial, ← embDomain_eq_mapDomain, prod, jet_monomial]
+  | monomial d r => simp [rename_monomial, ← embDomain_eq_mapDomain, prod, jetPairing_monomial]
   | add P Q hP hQ => simp [hP, hQ]
 
 end JetRename

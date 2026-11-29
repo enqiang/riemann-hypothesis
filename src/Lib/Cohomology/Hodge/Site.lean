@@ -54,6 +54,14 @@ variable {T T' M M' : Type} [CommRing T] [CommRing T'] [AddCommGroup M] [AddComm
 
 /-! ### Semilinear maps on exterior algebras -/
 
+/-- A ring homomorphism out of an exterior algebra is determined by its values on scalars
+and on the degree-one generators. -/
+lemma exteriorRingHom_ext {S : Type*} [Semiring S] {f g : ExteriorAlgebra T M →+* S}
+    (h_scalar : ∀ r, f (algebraMap T _ r) = g (algebraMap T _ r))
+    (h_generator : ∀ v, f (ι T v) = g (ι T v)) : f = g := by
+  refine RingHom.ext fun x ↦ ?_
+  induction x using ExteriorAlgebra.induction <;> simp_all
+
 /-- For a ring map a: T → T' and an a-semilinear map m: M → M', the ring homomorphism ⋀_T M →
 ⋀_{T'} M' extending a and m. -/
 def exteriorMap : ExteriorAlgebra T M →+* ExteriorAlgebra T' M' :=
@@ -61,10 +69,12 @@ def exteriorMap : ExteriorAlgebra T M →+* ExteriorAlgebra T' M' :=
   letI := Algebra.compHom (ExteriorAlgebra T' M') a
   (ExteriorAlgebra.lift T ⟨⟨(ι T' ∘ₛₗ m).toAddHom, (ι T' ∘ₛₗ m).map_smul'⟩, by simp⟩).toRingHom
 
+/-- The map `exteriorMap m` sends the degree-one generator `ι x` to `ι (m x)`. -/
 @[simp]
 lemma exteriorMap_iota (x : M) : exteriorMap m (ι T x) = ι T' (m x) := by
   simp [exteriorMap]
 
+/-- The map `exteriorMap m` is semilinear over `a`: it sends `r • x` to `a r • exteriorMap m x`. -/
 @[simp]
 lemma exteriorMap_smul (r : T) (x : ExteriorAlgebra T M) :
     exteriorMap m (r • x) = a r • exteriorMap m x := by
@@ -73,6 +83,8 @@ lemma exteriorMap_smul (r : T) (x : ExteriorAlgebra T M) :
   let : Algebra T (ExteriorAlgebra T' M') := Algebra.compHom (ExteriorAlgebra T' M') a
   exact map_smul (ExteriorAlgebra.lift T _) r x
 
+/-- The map `exteriorMap m` sends the wedge `ιMulti v` of `d` vectors `v i` in `M` to the wedge of
+their images `m (v i)`. -/
 lemma exteriorMap_iotaMulti {d : ℕ} (v : Fin d → M) :
     exteriorMap m (ιMulti T d v) = ιMulti T' d (m ∘ v) := by
   simp [comp_def, ιMulti_apply, map_list_prod]
@@ -109,6 +121,7 @@ a(t_i) v_i. -/
 def semilinearOfBasis : (ι → T) →ₛₗ[a] M' :=
   ∑ i : ι, LinearMap.toSpanSingleton T' M' (v i) ∘ₛₗ a.toSemilinearMap ∘ₛₗ LinearMap.proj i
 
+/-- The map `semilinearOfBasis a v` sends the `i`-th standard basis vector to `v i`. -/
 @[simp]
 lemma semilinearOfBasis_single (i : ι) : semilinearOfBasis a v (single i 1) = v i := by
   simp [semilinearOfBasis, single_apply]
@@ -145,16 +158,14 @@ def HodgeTest.sqZeroExt : HodgeTest k ⥤ CommAlg k where
             simp only [Algebra.algebraMap_eq_smul_one, fst_smul, snd_smul, fst_one, snd_one,
               _root_.map_smul, map_one, smul_zero, map_zero, fst_mk, snd_mk] }
 
+/-- Two algebra maps out of the exterior algebra ⋀_A A^ι of a pair (A, A^ι) are equal if they
+agree on scalars and on the degree-one generators. -/
 private lemma exteriorHom_ext {X : HodgeTest k} {Y : AlgCat k}
     {f g : AlgCat.of k (ExteriorAlgebra X.baseAlg (X.Index → X.baseAlg)) ⟶ Y}
     (hT : ∀ r, f (algebraMap X.baseAlg _ r) = g (algebraMap X.baseAlg _ r))
     (hM : ∀ v, f (ExteriorAlgebra.ι X.baseAlg v) = g (ExteriorAlgebra.ι X.baseAlg v)) : f = g := by
-  ext x
-  induction x using induction with
-  | algebraMap r => exact hT r
-  | ι v => exact hM v
-  | mul a b ha hb => rw [map_mul, map_mul, ha, hb]
-  | add a b ha hb => rw [_root_.map_add, _root_.map_add, ha, hb]
+  apply AlgCat.hom_ext
+  exact AlgHom.toRingHom_injective (exteriorRingHom_ext hT hM)
 
 /-- The functor sending a pair (A, M) to the exterior algebra ⋀_A M, as a k-algebra. -/
 def exteriorAlg : HodgeTest k ⥤ AlgCat k where
@@ -216,6 +227,8 @@ lemma exteriorMap_formBasis (f : P ⟶ Q) (j : P.Index ↪o Q.Index)
   simp [basis_apply_ofCard, h_basis, comp_def, ιMulti_family, Set.powersetCard.ofFinEmbEquiv,
     ιMulti_apply, map_list_prod, ← h_enum]
 
+/-- For a map f : A → B of k-algebras, the semilinear part of `(withIndex ι).map f` sends each
+standard basis vector of A^ι to the corresponding one of B^ι. -/
 private lemma HodgeTest.withIndex_map_snd_single (i : ι) :
     ((withIndex ι).map f).2 (single i 1) = single i 1 := by
   change f ∘ single i 1 = single i 1
@@ -340,6 +353,8 @@ that over k of N restricted to k-algebras. -/
 def HodgeH.baseChange : HodgeH N q →+ HodgeH (restrictAlg E k ⋙ N) q :=
   baseComparison.pull (whiskerRight (𝟙 (HodgeTest.sqZeroExt ⋙ restrictAlg E k)) N) q
 
+/-- Base change is compatible with pull-back: base change of the pull-back of `x` along α equals
+the pull-back along α (restricted to k-algebras) of the base change of `x`. -/
 @[simp]
 lemma HodgeH.baseChange_map (α : N' ⟶ N) (x : HodgeH N q) :
     baseChange (k := k) (map α x) = map (whiskerLeft (restrictAlg E k) α) x.baseChange :=
@@ -369,14 +384,17 @@ e_i is the i-th basis vector of R^d. These two conditions determine u. -/
 def EtaleChart.univPoint : a.coordRing ⟶ HodgeTest.sqZeroExt.obj ⟨a.coordRing, Fin d⟩ :=
   (EtaleChart.existsUnique_univPoint a).exists.choose
 
+/-- The universal point of a chart followed by the projection R ⊕ R^d → R is the identity of R. -/
 private lemma EtaleChart.univPoint_comp_baseProj :
     a.univPoint ≫ baseProj ⟨a.coordRing, Fin d⟩ = 𝟙 a.coordRing :=
   (EtaleChart.existsUnique_univPoint a).exists.choose_spec.left
 
+/-- The universal point of a chart sends the coordinate x_i to (x_i, e_i). -/
 private lemma EtaleChart.univPoint_coordinate (i : Fin d) :
     a.univPoint (a.coordinate i) = (a.coordinate i, single i 1) :=
   (EtaleChart.existsUnique_univPoint a).exists.choose_spec.right i
 
+/-- The first projection R ⊕ R^d → R is a left inverse of the universal point of a chart. -/
 lemma EtaleChart.leftInverse_fst_univPoint : LeftInverse fst a.univPoint :=
   -- The projection `baseProj` takes the first part, and after u it is the identity.
   fun r ↦ ConcreteCategory.congr_hom a.univPoint_comp_baseProj r

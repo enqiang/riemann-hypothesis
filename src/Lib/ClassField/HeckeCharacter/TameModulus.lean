@@ -354,18 +354,23 @@ lemma exists_idele_star_eq_uniformizer :
     ∃ c : (𝔸f E)ˣ, (∀ v : FinPlace E, star v ∉ 𝔠.ramifiedPlaces → c.val v = 1) ∧
       evalPlaces 𝔠.ramifiedPlaces (star c.val) = (ϖ : (LocProd 𝔠.ramifiedPlaces)ˣ).val ∧
       finIdeleAbs c⁻¹ = ∏ i : 𝔠.ramifiedPlaces, ↑i.val.q := by
-  -- Take the conjugate of the idele with the uniformisers at the places of `𝔠.ramifiedPlaces`.
-  refine ⟨star (∏ i : 𝔠.ramifiedPlaces, locIdele _ (uniformizer i)), fun v hv ↦ ?_, funext fun i ↦
-    ?_, ?_⟩
-  · -- Each factor is `locIdele (star x) _` with `x ∈ 𝔠.ramifiedPlaces`; its component at
-    -- `v ≠ star x` is `1`.
-    have h_ne (x : 𝔠.ramifiedPlaces) : v ≠ star x.val := fun h_eq ↦ hv (by simp [h_eq])
-    simp only [star_prod, star_locIdele, Units.coe_prod, ← evalAt_apply, map_prod]
-    exact Finset.prod_eq_one fun x _ ↦ by rw [evalAt_apply, locIdele_apply_of_ne (h_ne x)]
-  · -- At the place `i` only the factor at `i` is not `1` (`prod_eq_single i`); it is the
-    -- uniformiser at `i`, which is the component of `ϖ` at `i`.
-    simp_all [evalPlaces, prod_eq_single i, eq_comm, ϖ]
-  · simp [star_locIdele, norm_locField_eq_q_zpow]
+  classical
+  let b : (𝔸f E)ˣ := ∏ v ∈ 𝔠.ramifiedPlaces, locIdele v (uniformizer v)
+  -- The unconjugated idele has the chosen uniformisers at the ramified places.
+  have h_at (v : FinPlace E) :
+      ideleAt v b = if v ∈ 𝔠.ramifiedPlaces then uniformizer v else 1 :=
+    ideleAt_prod_locIdele 𝔠.ramifiedPlaces uniformizer
+  -- Take the conjugate of the uniformiser idele `b`.
+  refine ⟨star b, fun v hv ↦ ?_, funext fun i ↦ ?_, ?_⟩
+  · -- The component of `star b` at `v` is the conjugate of the component of `b` at `star v`,
+    -- which is `1` since `star v` is outside `𝔠.ramifiedPlaces`.
+    rw [show (star b).val = star b.val from rfl, finAdele_star_apply]
+    simpa [ideleAt, hv] using congrArg (fun x : (LocField (star v))ˣ ↦
+      conjLoc (star_star v) x.val) (h_at (star v))
+  · simpa [evalPlaces, ideleAt, ϖ, i.property] using
+      congrArg Units.val (h_at i.val)
+  · rw [Finset.prod_coe_sort 𝔠.ramifiedPlaces (fun v ↦ (v.q : ℝ))]
+    simp [b, star_locIdele, norm_locField_eq_q_zpow]
 
 end New.Exchange
 

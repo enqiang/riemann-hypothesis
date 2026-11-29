@@ -5,11 +5,11 @@ import Mathlib.Analysis.Calculus.BumpFunction.FiniteDimension
 import Mathlib.Analysis.Calculus.InverseFunctionTheorem.ContDiff
 import Mathlib.RingTheory.Coalgebra.CoassocSimps
 import Mathlib.Topology.UniformSpace.Uniformizable
+import TauCeti.Analysis.Calculus.ContDiff.Matrix
 public import New.Determinant.Exchange.LargeTriple
 import Lib.Adelic.Unitary.RationalPoints
 import Lib.General.Analysis.MeanValueAndTaylor
 import Lib.PadicComparison.Descent.TestCategory
-import Lib.Shimura.Uniformisation.HolomorphicFamilies
 import Lib.Weil.MixedModel.ThetaInvariance
 
 /-!
@@ -68,22 +68,10 @@ private lemma continuous_mat_mul {X l o k : Type*} [TopologicalSpace X] [Fintype
     (hf : Continuous f) (hg : Continuous g) : Continuous fun x ↦ f x * g x :=
   (contDiff_matrix_mul (N := 0)).continuous.comp (hf.prodMk hg)
 
-private lemma contDiff_finset_prod {ι X : Type*} {N : ℕ∞ω} [NormedAddCommGroup X] [NormedSpace ℝ X]
-    {s : Finset ι} {f : ι → X → ℂ} (hf : ∀ i ∈ s, ContDiff ℝ N (f i)) :
-    ContDiff ℝ N fun x ↦ ∏ i ∈ s, f i x := by
-  classical
-  induction s using Finset.induction with
-  | empty => simpa only [Finset.prod_empty] using contDiff_const
-  | insert a s ha ih =>
-    simp only [Finset.prod_insert ha]
-    exact (hf a (Finset.mem_insert_self a s)).mul (ih fun i hi ↦ hf i (Finset.mem_insert_of_mem hi))
-
 private lemma contDiff_mat_det {X k : Type*} {N : ℕ∞ω} [NormedAddCommGroup X] [NormedSpace ℝ X]
     [Fintype k] [DecidableEq k] {f : X → Matrix k k ℂ} (hf : ContDiff ℝ N f) :
-    ContDiff ℝ N fun x ↦ (f x).det := by
-  simp only [det_apply, Units.smul_def, zsmul_eq_mul]
-  exact ContDiff.sum fun σ _ ↦ contDiff_const.mul
-    (contDiff_finset_prod fun i _ ↦ contDiff_pi.1 (contDiff_pi.1 hf (σ i)) i)
+    ContDiff ℝ N fun x ↦ (f x).det :=
+  ContDiff.matrix_det fun i j ↦ contDiff_pi.1 (contDiff_pi.1 hf i) j
 
 private lemma pi_mul_inv_apply {ι G : Type*} [Group G] (a b : ι → G) (w : ι) :
     (a * b)⁻¹ w = b⁻¹ w * a⁻¹ w := by
@@ -274,64 +262,48 @@ lemma isSchwartzVector_realBoxProd {ι ι₁ ι₂ : Type*} [Fintype ι] [Decida
     {e : ι₁ ⊕ ι₂ ≃ ι}
     (he : ε ∘ e = ε₁ ⊕ᵥ ε₂) {v : fockSpace ε₁} {w : fockSpace ε₂} (hv : IsSchwartzVector v)
     (hw : IsSchwartzVector w) : IsSchwartzVector (realBoxProd he v w) := by
-  -- `realBoxProd he v w` is an iterated integral of translates of the vacuum, against `w` and then
-  -- `v`; padding a vector with zeros does not increase its maximum norm.
+  -- In product coordinates the tensor is the product of the two functions, and its moment
+  -- weight is at most the product of their weights.
   intro N
-  have pad_left (x : ι₁ → ℂ) : ‖(realCoordSum he).equiv (x, 0)‖ₑ ≤ ‖x‖ₑ := by
-    rw [eNorm_eq_nnNorm, eNorm_eq_nnNorm, ENNReal.coe_le_coe, pi_nnNorm_le_iff]
-    refine e.surjective.forall.2 (Sum.forall.2 ⟨fun i ↦ ?_, fun i ↦ ?_⟩)
-    · change ‖(x ⊕ᵥ (0 : ι₂ → ℂ)) (e.symm (e (Sum.inl i)))‖₊ ≤ ‖x‖₊
-      rw [e.symm_apply_apply, Sum.elim_inl]
-      exact nnNorm_le_pi_nnNorm x i
-    · change ‖(x ⊕ᵥ (0 : ι₂ → ℂ)) (e.symm (e (Sum.inr i)))‖₊ ≤ ‖x‖₊
-      rw [e.symm_apply_apply, Sum.elim_inr, Pi.zero_apply, nnNorm_zero]
-      exact bot_le
-  have pad_right (y : ι₂ → ℂ) : ‖(realCoordSum he).equiv (0, y)‖ₑ ≤ ‖y‖ₑ := by
-    rw [eNorm_eq_nnNorm, eNorm_eq_nnNorm, ENNReal.coe_le_coe, pi_nnNorm_le_iff]
-    refine e.surjective.forall.2 (Sum.forall.2 ⟨fun i ↦ ?_, fun i ↦ ?_⟩)
-    · change ‖((0 : ι₁ → ℂ) ⊕ᵥ y) (e.symm (e (Sum.inl i)))‖₊ ≤ ‖y‖₊
-      rw [e.symm_apply_apply, Sum.elim_inl, Pi.zero_apply, nnNorm_zero]
-      exact bot_le
-    · change ‖((0 : ι₁ → ℂ) ⊕ᵥ y) (e.symm (e (Sum.inr i)))‖₊ ≤ ‖y‖₊
-      rw [e.symm_apply_apply, Sum.elim_inr]
-      exact nnNorm_le_pi_nnNorm y i
-  let inner : fockSpace ε := ∫ y, w y • realHeisenbergOp ((realCoordSum he).equiv (0, y))
-    Fock.vacVector
-    ∂normalizedVolume ι₂
-  have inner_le : fockMoment N inner ≤
-      fockMoment N (Fock.vacVector : fockSpace ε) * fockMoment N w := by
-    refine (fockMoment_integral_le _).trans (lintegral_fockMoment_smul_le fun y ↦ ?_)
-    exact ((fockMoment_realHeisenbergOp_le _ _ _).trans
-      (mul_le_mul_left (pow_le_pow_left' (add_le_add_right (pad_right y) 1) N) _)).trans_eq
-      (mul_comm _ _)
-  have outer_le : fockMoment N (realBoxProd he v w) ≤
-      fockMoment N (Fock.vacVector : fockSpace ε) * fockMoment N w * fockMoment N v := by
-    refine (fockMoment_integral_le _).trans (lintegral_fockMoment_smul_le fun x ↦ ?_)
-    change fockMoment N (realHeisenbergOp ((realCoordSum he).equiv (x, 0)) inner) ≤ _
-    exact ((fockMoment_realHeisenbergOp_le _ _ _).trans
-      (mul_le_mul' (pow_le_pow_left' (add_le_add_right (pad_left x) 1) N) inner_le)).trans_eq
-      (mul_comm _ _)
-  exact ne_top_of_le_ne_top (mul_ne_top (mul_ne_top (isSchwartzVector_vacVector N) (hw N)) (hv N))
-    outer_le
+  let S := realCoordSum he
+  have h_weight (p : (ι₁ → ℂ) × (ι₂ → ℂ)) :
+      (1 + ‖S.equiv p‖ₑ) ^ N ≤ (1 + ‖p.1‖ₑ) ^ N * (1 + ‖p.2‖ₑ) ^ N := by
+    have h_norm : ‖S.equiv p‖ₑ ≤ ‖p.1‖ₑ + ‖p.2‖ₑ := by
+      rw [eNorm_eq_nnNorm, eNorm_eq_nnNorm, eNorm_eq_nnNorm, ← ENNReal.coe_add,
+        ENNReal.coe_le_coe, pi_nnNorm_le_iff]
+      refine e.surjective.forall.2 ?_
+      change ∀ i, ‖(p.1 ⊕ᵥ p.2) (e.symm (e i))‖₊ ≤ _
+      simp only [e.symm_apply_apply]
+      rintro (i | i)
+      · exact (nnNorm_le_pi_nnNorm p.1 i).trans le_self_add
+      · exact (nnNorm_le_pi_nnNorm p.2 i).trans le_add_self
+    rw [← mul_pow]
+    refine pow_le_pow_left' ((add_le_add_right h_norm 1).trans ?_) N
+    calc
+      _ ≤ 1 + (‖p.1‖ₑ + ‖p.2‖ₑ) + ‖p.1‖ₑ * ‖p.2‖ₑ := le_self_add
+      _ = _ := by ring
+  rw [fockMoment, ← S.measurePreserving_equiv.lintegral_comp (by fun_prop)]
+  refine ne_top_of_le_ne_top (mul_ne_top (hv N) (hw N)) ?_
+  rw [fockMoment, fockMoment, ← lintegral_prod_mul (by fun_prop) (by fun_prop)]
+  refine lintegral_mono fun p ↦ ?_
+  rw [realBoxProd, Heisenberg.OrthogonalSum.tmul_apply, S.equiv.symm_apply_apply, eNorm_mul]
+  exact (mul_le_mul_left (h_weight p) _).trans_eq (by ac_rfl)
 
 /-- Matrix inversion agrees, near a matrix `A₀` of nonzero determinant, with a function that is
 smooth on all matrices. -/
 lemma exists_contDiff_eventuallyEq_inv {A₀ : Matrix b b ℂ} (hdet : A₀.det ≠ 0) :
     ∃ γ : Matrix b b ℂ → Matrix b b ℂ,
       ContDiff ℝ ∞ γ ∧ γ =ᶠ[nhds A₀] fun A : Matrix b b ℂ ↦ A⁻¹ := by
-  -- The inverse is the adjugate, a polynomial in the entries, divided by the determinant.
-  have det_smooth : ContDiffAt ℝ ω (fun A : Matrix b b ℂ ↦ A.det) A₀ :=
-    (contDiff_mat_det contDiff_id).contDiffAt
-  have adjugate_smooth : ContDiffAt ℝ ω (fun A : Matrix b b ℂ ↦ A.adjugate) A₀ := by
-    refine (contDiff_pi.2 fun i : b ↦ contDiff_pi.2 fun j : b ↦ ?_).contDiffAt
-    simp only [adjugate_apply]
-    refine contDiff_mat_det (contDiff_pi.2 fun r ↦ contDiff_pi.2 fun c ↦ ?_)
-    simp only [updateRow_apply]
-    split_ifs
-    · exact contDiff_const
-    · exact (contDiff_pi.1 (contDiff_pi.1 contDiff_id r) c)
-  simp only [Matrix.inv_def, Ring.inverse_eq_inv']
-  exact exists_contDiff_eventuallyEq ((det_smooth.inv hdet).smul adjugate_smooth)
+  obtain ⟨u, rfl⟩ := (isUnit_iff_isUnit_det A₀).2 hdet.isUnit
+  apply exists_contDiff_eventuallyEq
+  simp only [nonsing_inv_eq_ringInverse]
+  -- Transport smoothness of ring inversion from the operator norm to the entrywise norm.
+  open Norms.Operator in
+  exact
+    let e : (b → b → ℂ) ≃L[ℝ] Matrix b b ℂ := .refl ..
+    let x : b → b → ℂ := (u : Matrix b b ℂ)
+    show ContDiffAt ℝ ω (e.symm ∘ Ring.inverse ∘ e) x from
+      e.symm.contDiff.comp_contDiffAt x ((contDiffAt_ringInverse ℝ u).comp x e.contDiff.contDiffAt)
 
 /-- If `x * A` has an invertible Gram matrix for `J` and equals `g * x₀ * c` with `g` in the unitary
 group `U J`, then `x` has the same form `g * x₀ * c'`, and `c'` carries the Gram matrix of `x₀` to
@@ -512,22 +484,18 @@ lemma exists_isSchwartzVector_realSlice_bump (D : X.Splitting W₁ b) [IsBaseAda
   have τ_smooth : ContDiff ℝ ∞ (τ ∘ C) :=
     (hσ.comp (contDiff_pi.2 fun w ↦ contDiff_mat_mul contDiff_const
       (contDiff_pi.1 C.contDiff w))).mul
-      (.norm_sq ℂ (contDiff_finset_prod fun w _ ↦
+      (.norm_sq ℂ (contDiff_prod fun w _ ↦
         (contDiff_mat_det (contDiff_pi.1 C.contDiff w)).pow (N w)))
   -- `x` is recovered from the frame `(x, 0)`, which lies in the support of `σ`.
   have τ_cpt : HasCompactSupport (τ ∘ C) := by
-    have h_cont : Continuous (C.symm ∘ fun (x : InfinitePlace E → Matrix (b ⊕ n) b ℂ) w ↦
-        (fromRows 1 0 : Matrix (b ⊕ n) b ℂ)ᴴ * x w) :=
-      C.symm.continuous.comp (continuous_pi fun w ↦
-        continuous_mat_mul continuous_const (continuous_apply w))
+    refine HasCompactSupport.comp_homeomorph (f := τ) ?_ C.toHomeomorph
+    have h_cont : Continuous (fun (x : InfinitePlace E → Matrix (b ⊕ n) b ℂ) w ↦
+        (x w).submatrix Sum.inl id) := by fun_prop
     refine (hσ_cpt.image h_cont).closure_of_subset fun x hx ↦
-      ⟨fun w ↦ fromRows 1 0 * C x w, subset_closure (left_ne_zero_of_mul hx), ?_⟩
-    apply C.injective
-    rw [Function.comp_apply, C.apply_symm_apply]
+      ⟨fun w ↦ fromRows 1 0 * x w, subset_closure (left_ne_zero_of_mul hx), ?_⟩
     funext w
-    rw [← Matrix.mul_assoc, conjTranspose_fromRows_eq_fromCols_conjTranspose, fromCols_mul_fromRows,
-      conjTranspose_one, conjTranspose_zero, Matrix.one_mul, Matrix.zero_mul, add_zero,
-      Matrix.one_mul]
+    change (fromRows (1 : Matrix b b ℂ) (0 : Matrix n b ℂ) * x w).toRows₁ = x w
+    rw [fromRows_mul, toRows₁_fromRows, Matrix.one_mul]
   obtain ⟨κ, Λ, hΛ, hΛ₀, hΛ_slice⟩ := exists_isSchwartzVector_realSlice_eq D V' (τ ∘ C) τ_smooth hv
     τ_cpt
     (fun _ ↦ mul_nonneg (hσ₀ _) (sq_nonneg _)) (C.symm fun _ ↦ 1) (by
@@ -594,16 +562,15 @@ lemma exists_isSchwartzVector_exchangeSection (D : X.Splitting W₁ b) [IsBaseAd
     fun_prop
   -- On the support, `x = k y * w x` with `y = z ∘ x` and `w x` in the support of `σ`.
   have τ_cpt : HasCompactSupport (τ ∘ C) := by
-    have h_cont : Continuous (C.symm ∘ fun (p : (InfinitePlace E → Matrix (b ⊕ n) b ℂ) ×
+    refine HasCompactSupport.comp_homeomorph (f := τ) ?_ C.toHomeomorph
+    have h_cont : Continuous (fun (p : (InfinitePlace E → Matrix (b ⊕ n) b ℂ) ×
         (InfinitePlace E → Matrix (b ⊕ n) b ℂ)) v ↦ S (p.1 v) * p.2 v) :=
-      C.symm.continuous.comp (continuous_pi fun v ↦
-        continuous_mat_mul (hk.continuous.comp ((_root_.continuous_apply v).comp continuous_fst))
-          ((_root_.continuous_apply v).comp continuous_snd))
+      continuous_pi fun v ↦ continuous_mat_mul
+        (hk.continuous.comp ((_root_.continuous_apply v).comp continuous_fst))
+        ((_root_.continuous_apply v).comp continuous_snd)
     refine ((hσ_cpt.prod hσ_cpt).image h_cont).closure_of_subset fun x hx ↦ ?_
-    have hσ_ne : σ (z ∘ C x) ≠ 0 ∧ σ (w (C x)) ≠ 0 := mul_ne_zero_iff.1 (left_ne_zero_of_smul hx)
-    refine ⟨(z ∘ C x, w (C x)), closure_prod_eq.le (subset_closure hσ_ne), ?_⟩
-    apply C.injective
-    rw [Function.comp_apply, C.apply_symm_apply]
+    have hσ_ne : σ (z ∘ x) ≠ 0 ∧ σ (w x) ≠ 0 := mul_ne_zero_iff.1 (left_ne_zero_of_smul hx)
+    refine ⟨(z ∘ x, w x), closure_prod_eq.le (subset_closure hσ_ne), ?_⟩
     funext v
     simp only [S, w, unitaryMovedFrame, Function.comp_apply, ← Matrix.mul_assoc, ← Units.val_mul,
       ← Subgroup.coe_mul, mul_inv_cancel, Subgroup.coe_one, Units.val_one, Matrix.one_mul]

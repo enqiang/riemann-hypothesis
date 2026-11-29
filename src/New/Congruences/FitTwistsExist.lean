@@ -153,7 +153,7 @@ lemma New.Selmer.sum_localDefectBound_mul_log_le {P : Parameters} (D : Data P) (
       ((D.natB + 30 * D.halfGap ^ 3) ^ (60 * D.halfGap ^ 3)) ^ D.halfGap ^ 3 : ℕ) ≤
         exp 180 * D.b * D.logB := by
     push_cast
-    exact D.le_of_hasLogBound
+    exact D.le_of_hasLogBound (by scale_grind D)
   calc ∑ l ∈ T, (localDefectBound D l : ℝ) * log l = 4 * D.f * ∑ l ∈ T,
          (defectBound D l : ℝ) * log l := by
         simp [localDefectBound, mul_sum, mul_assoc]
@@ -545,6 +545,6 @@ lemma New.exists_isRegularFamily {P : Parameters} (D : Data P) :
     ((isNegligible_twistError D).sum_mul_log_le T hT).trans D.le_of_hasLogBound
   exact ⟨θ,
     { coprime := h_coprime
-      height_le j p s hp := HeightLe.of_le h_ratio_height_budget fun κ ↦ h_ratio κ j p s hp
+      height_le j p s hp := .of_le h_ratio_height_budget fun κ ↦ h_ratio κ j p s hp
       exists_denominator_bound j := ⟨_, sum_clearingBound_add_padicValNat_le D, fun κ ↦
         h_denominators κ j⟩ }⟩

@@ -62,9 +62,6 @@ open Pi Fintype Polynomial Nat Group Submodule ComplexOrder
 
 attribute [local instance low] Fintype.ofFinite
 
--- Ring homomorphisms are additive and multiplicative: the direct instances are tried first.
-attribute [local instance 1100] RingHomClass.toAddMonoidHomClass MonoidHomClass.toMulHomClass
-
 namespace New.Patching.TaylorWilesPlaces
 
 open Valued
@@ -83,10 +80,6 @@ structure LocalChoice (Q : TaylorWilesPlaces E J m) (j : J) where
   /-- The logarithm modulo `m` on the units of the residue field, to the base the residue of
   `tameUnit`. -/
   ind : (ResField (Q.place j))ˣ →* Multiplicative (ZMod m)
-  /-- `ϖ` is a uniformiser. -/
-  v_ϖ : v ϖ.val = .exp (-1)
-  /-- `tameUnit` is a unit of the ring of integers. -/
-  v_tameUnit : v tameUnit.val = 1
   /-- The Artin symbol of `ϖ` is the class of `φ`. -/
   localArtin_ϖ : localArtin Gal(Ω/E) (Q.frobData j).valuationSubring (Q.place j) ϖ =
     ⟦⟨(Q.frobData j).frob, inv_mem_iff.1 (Q.frobData j).isFrob_inv.1⟩⟧
@@ -104,8 +97,8 @@ residue field, to the base the residue of that unit. -/
 lemma nonempty_localChoice (Q : TaylorWilesPlaces E J m) (j : J) : Nonempty (Q.LocalChoice j) := by
   obtain ⟨z, z_tame⟩ : ∃ z : (LocField (Q.place j))ˣ, (Q.frobData j).isPlaceOver.IsTameUnit z :=
     (Q.frobData j).isPlaceOver.exists_isTameUnit
-  obtain ⟨hz, art_z, gen_z, v_z⟩ := z_tame
-  obtain ⟨ϖ, v_ϖ, art_ϖ⟩ := (Q.frobData j).isPlaceOver.exists_localArtin_eq
+  obtain ⟨hz, art_z, gen_z, -⟩ := z_tame
+  obtain ⟨ϖ, -, art_ϖ⟩ := (Q.frobData j).isPlaceOver.exists_localArtin_eq
     (Q.frobData j).isFrob_inv 1
   obtain ⟨ind, h_ind⟩ : ∃ ind : (ResField (Q.place j))ˣ →* Multiplicative (ZMod m),
       ind (residueUnit z.val) = .ofAdd 1 := by
@@ -114,11 +107,20 @@ lemma nonempty_localChoice (Q : TaylorWilesPlaces E J m) (j : J) : Nonempty (Q.L
       eq_residueUnit rfl rfl
     rw [← residue_eq]
     exact exists_residue_log (Q.dvd_q_sub_one j) gen_z
-  exact ⟨ϖ, z, ind, v_ϖ, v_z, art_ϖ, art_z, h_ind⟩
+  exact ⟨ϖ, z, ind, art_ϖ, art_z, h_ind⟩
 
 namespace LocalChoice
 
 variable {Q : TaylorWilesPlaces E J m} {j : J} (P : Q.LocalChoice j) {N : ℕ} [NeZero N]
+
+/-- The Artin symbol of the chosen element is a geometric Frobenius, so it is a uniformiser. -/
+lemma v_ϖ : v P.ϖ.val = .exp (-1) := by
+  simpa using (Q.frobData j).isPlaceOver.valuation_eq_of_localArtin_frob_pow (m := 1)
+    (by simpa using (Q.frobData j).isFrob_inv) P.localArtin_ϖ
+
+/-- The Artin symbol of the tame unit is inertial, so the unit has valuation one. -/
+lemma v_tameUnit : v P.tameUnit.val = 1 :=
+  (Q.frobData j).isPlaceOver.valuation_eq_one_of_localArtin_inertia (by simp) P.localArtin_tameUnit
 
 /-- The logarithm `ind₁ g = ind g₁₁` of the first entry, on the stabiliser in `GL_N(𝔽_w)` of the
 line of the first basis vector. -/
@@ -523,7 +525,7 @@ lemma tameTrace_smul_eq_diamond_sub_one (hQ : ∀ j : J, D.IsOffLevel (ℓ := �
       (fun i : Fin (card n) ↦
         ψ (P.ind (residueUnit (diagGL (mulSingle i P.tameUnit)).val.det)).toAdd)
       (x.val.galRep θ.frob).val (x.val.galRep γ).val :=
-    isParahoricCompatible_galRep θ.isPlaceOver P.v_ϖ P.localArtin_ϖ θ.isFrob_inv P.v_tameUnit
+    isParahoricCompatible_galRep θ.isPlaceOver P.localArtin_ϖ θ.isFrob_inv
       P.localArtin_tameUnit (by simp) hℓ hx (coe_eq_zero.not.2 y_ne) 0 eigen (by simp)
   have killed : aeval (x.val.galRep γ).val (X - C (ιℓ (ψ 1))) = 0 :=
     compat.aeval_inertia_eq_zero _ fun i ↦ by simp [← Units.coe_prod, P.ind_tameUnit]
@@ -585,8 +587,7 @@ lemma tameTrace_smul_eq_aevalHecke (hQ : ∀ j : J, D.IsOffLevel (ℓ := ℓ) ![
   have frob : ιℓ.symm (T * (N x.val g).val).trace • aevalHecke V κ P a p y.val =
       ιℓ.symm (aeval (x.val.galRep θ.frob).val pTwist * T * (N x.val g).val).trace • y.val := by
     simpa only [map_map, iota_comp, aeval_map_algebraMap] using
-      hecke_eq_frob_on_parahoricEigenspace θ.isPlaceOver P.v_ϖ P.localArtin_ϖ θ.isFrob_inv
-        P.v_tameUnit
+      hecke_eq_frob_on_parahoricEigenspace θ.isPlaceOver P.localArtin_ϖ θ.isFrob_inv
         P.localArtin_tameUnit (by simp) hℓ hx (fun s ↦ ψ (P.ind (residueUnit s)).toAdd)
         (ψ.val_isUnit _).ne_zero large_order (pTwist.map (algebraMap _ ℂ))
         (mem_parahoricEigenspace_line hQ P ψ hy)

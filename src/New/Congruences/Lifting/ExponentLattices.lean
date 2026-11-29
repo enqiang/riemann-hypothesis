@@ -4,6 +4,7 @@ import Mathlib.Algebra.GroupWithZero.Submonoid.CancelMulZero
 import Mathlib.Algebra.Pointwise.Stabilizer
 import Mathlib.Algebra.Ring.IsFormallyReal
 import Mathlib.LinearAlgebra.Span.TensorProduct
+import TauCeti.Algebra.Ring.GeomSum
 public import Lib.PadicHodge.Kisin.Modules
 import Lib.PadicComparison.Descent.TestCategory
 import Lib.PadicHodge.Kisin.FrameTheorem
@@ -276,9 +277,9 @@ lemma isPrimitiveRoot_thetaPhiInv_teichmuller_epsTilt :
 lemma sum_pow_eq_zero_of_isPrimitiveRoot {R : Type*} [CommRing R] [IsDomain R] {ζ : R}
     {q N m : ℕ} (hζ : IsPrimitiveRoot ζ q) (hN : q ∣ N) (hm : ¬q ∣ m) :
     ∑ l : Fin N, (ζ ^ m) ^ l.val = 0 := by
-  apply mul_left_cancel₀ (sub_ne_zero.2 (mt (hζ.pow_eq_one_iff_dvd m).1 hm) : ζ ^ m - 1 ≠ 0)
-  rw [← sum_range, mul_geom_sum, pow_right_comm, (hζ.pow_eq_one_iff_dvd N).2 hN]
-  simp
+  have h_ne : ζ ^ m ≠ 1 := mt (hζ.pow_eq_one_iff_dvd m).mp hm
+  rw [← sum_range, TauCeti.geom_sum_eq_zero_iff_pow_eq_one h_ne, pow_right_comm,
+    (hζ.pow_eq_one_iff_dvd N).mpr hN, one_pow]
 
 /-- The Galois elements for the step n = 0 of the depth lemma. There are p^c elements t_l of the
 Galois group Γ' of the chart (`k.galMonoid`) such that for every s in the ring S of the chart and
@@ -355,8 +356,10 @@ abbrev stdOrdersPart (l : ℕ) (i : Letter) : Submodule k.S L.Ambient :=
 variable {a i c} {L' : JumpLattice O} {c' : ℕ → ℤ → ℤ} {μ : L.Functional} {x : L.Ambient}
   {g : k.galMonoid}
 
+/-- `L.valueAt a μ x` is the form `μ` evaluated at `φ^{-a} x`. -/
 lemma valueAt_def : L.valueAt a μ x = μ ((φ ^ a)⁻¹ • x) := rfl
 
+/-- `L.valueAt 0 μ x` is `μ x`. -/
 @[simp]
 lemma valueAt_zero : L.valueAt 0 μ x = μ x := by simp [valueAt]
 
@@ -372,8 +375,11 @@ lemma frobE_smul_mem_kisinLocAinf_iff :
     (k.frobE a).val • x ∈ L.kisinLocAinf ↔ x ∈ L.kisinLocAinf :=
   ⟨mem_kisinLocAinf_of_smul_of_dvd_frobE dvd_rfl, smul_mem _ _⟩
 
+/-- An element of `L.kisinLoc` lies in `L.kisinLocAinf`. -/
 lemma mem_kisinLocAinf_of_mem_kisinLoc (hx : x ∈ L.kisinLoc) : x ∈ L.kisinLocAinf := hx.1
 
+/-- The Kisin module `L.kisinModule` is contained in `L.kisinLoc`, the Kisin module with all
+`φ^a E` inverted. -/
 lemma kisinModule_le_kisinLoc : L.kisinModule ≤ L.kisinLoc :=
   fun _ ⟨h_span, h_val⟩ ↦ ⟨mem_saturateBy_of_mem h_span, h_val⟩
 
@@ -424,6 +430,8 @@ lemma galMonoid_smul_mem_kisinAinf (hx : x ∈ L.kisinAinf) : g • x ∈ L.kisi
   obtain ⟨_, γ, rfl⟩ := g
   exact smul_mem_kisinAinf (fun h hh ↦ mul_mem (mul_mem γ.prop hh) (inv_mem γ.prop)) hx
 
+/-- For `g` in the Galois group `k.galMonoid` of the chart, `g • (k.frobE a).val` divides
+`(k.frobE a).val`. -/
 lemma galMonoid_smul_frobE_dvd_frobE (g : k.galMonoid) : g • (k.frobE a).val ∣ (k.frobE a).val := by
   obtain ⟨_, γ, rfl⟩ := g
   change toGp γ.val • (k.frobE a).val ∣ (k.frobE a).val
@@ -450,9 +458,11 @@ lemma mem_withOrders_iff :
         ∀ μ ∈ L.formsOfType (i.stepBack a) u, L.valueAt a μ x ∈ hodgeFil (c a u) :=
   and_assoc
 
+/-- The elements with orders `c` at the letter `i` lie in `L.kisinLocAinf`. -/
 lemma withOrders_le_kisinLocAinf : L.withOrders i c ≤ L.kisinLocAinf :=
   inf_le_left.trans inf_le_left
 
+/-- The elements with orders `c` at the letter `i` lie in the part `L.letterPart i` at `i`. -/
 lemma withOrders_le_letterPart : L.withOrders i c ≤ L.letterPart i :=
   inf_le_left.trans inf_le_right
 
@@ -910,9 +920,11 @@ orders `lo` that is invariant modulo the elements with orders `hi` has these ord
 abbrev improvedOrders (lo hi : ℕ → ℤ → ℤ) (a : ℕ) (u : ℤ) : ℤ :=
   min (hi a u) (if 0 < lo a u then hi a u else 0)
 
+/-- The orders `improvedOrders lo hi` are at most `hi`. -/
 lemma improvedOrders_le {lo hi : ℕ → ℤ → ℤ} {u : ℤ} : improvedOrders lo hi a u ≤ hi a u :=
   min_le_left _ _
 
+/-- If `improvedOrders lo hi a u` is positive, then so is `min (lo a u) (hi a u)`. -/
 lemma min_pos_of_improvedOrders_pos {lo hi : ℕ → ℤ → ℤ} {u : ℤ}
     (h_pos : 0 < improvedOrders lo hi a u) : 0 < min (lo a u) (hi a u) := by
   grind
@@ -1041,10 +1053,14 @@ def depthStepOperator (e : ℕ) (υ : Ainf) {m : ℕ} (t : Fin m → k.galMonoid
     L.Ambient :=
   p ^ e • x + ∑ l : Fin m, υ • k.zTauUnit⁻¹ • (t l • x - x)
 
+/-- Unfolding `L.depthStepOperator`: it sends `x` to
+`p ^ e • x + ∑ l, υ • k.zTauUnit⁻¹ • (t l • x - x)`. -/
 lemma depthStepOperator_apply (e : ℕ) (υ : Ainf) {m : ℕ} (t : Fin m → k.galMonoid) (x : L.Ambient) :
     L.depthStepOperator e υ t x = p ^ e • x + ∑ l : Fin m, υ • k.zTauUnit⁻¹ • (t l • x - x) :=
   rfl
 
+/-- For a single element `t` of the Galois group, `L.depthStepOperator e υ ![t]` sends `x` to
+`p ^ e • x + υ • k.zTauUnit⁻¹ • (t • x - x)`. -/
 lemma depthStepOperator_singleton (e : ℕ) (υ : Ainf) (t : k.galMonoid) (x : L.Ambient) :
     L.depthStepOperator e υ ![t] x = p ^ e • x + υ • k.zTauUnit⁻¹ • (t • x - x) := by
   simp [depthStepOperator_apply]

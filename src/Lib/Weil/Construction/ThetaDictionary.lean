@@ -64,8 +64,11 @@ noncomputable def fockForm : RealComplexForm (X → ℂ) :=
 
 variable {X}
 
+/-- Evaluates the standard Fock form on two complex vectors as the dot product of the
+star of the first with the second. -/
 lemma fockForm_apply (u z : X → ℂ) : fockForm X u z = star u ⬝ᵥ z := rfl
 
+/-- The real part of the standard Hermitian form is symmetric in its two arguments. -/
 lemma re_fockForm_comm (u z : X → ℂ) : (fockForm X u z).re = (fockForm X z u).re := by
   simp [fockForm_apply, dotProduct, mul_comm]
 
@@ -93,31 +96,32 @@ lemma realImage_apply (γ : n → E) (x : InfinitePlace E × n) :
     realImage γ x = Φ x.1 (γ x.2) / (scaleIdele E : 𝔸 E).1 x.1 := by
   simp [realImage, realCoord]
 
-lemma scaleIdele_fst_ne_zero (w : InfinitePlace E) : (scaleIdele E : 𝔸 E).1 w ≠ 0 := fun h_zero ↦
-  by simpa [h_zero] using conj_scaleIdele_mul E w
-
 /-- The real image of rational vectors as an additive map. -/
 noncomputable def realImageHom : (n → E) →+ InfinitePlace E × n → ℂ :=
   .mk' realImage fun γ γ' ↦ funext fun x ↦ by simp [realImage_apply, add_div]
 
+/-- The real image of a sum of rational vectors is the sum of their real images. -/
 lemma realImage_add (γ γ' : n → E) : realImage (γ + γ') = realImage γ + realImage γ' :=
   realImageHom.map_add γ γ'
 
+/-- The real image of the negative of a rational vector is the negative of its real image. -/
 lemma realImage_neg (γ : n → E) : realImage (-γ) = -realImage γ := realImageHom.map_neg γ
 
+/-- The real image of the zero vector is `0`. -/
 lemma realImage_zero : realImage (0 : n → E) = 0 := realImageHom.map_zero
 
 /-- A rational vector is determined by its real image. -/
 lemma injective_realImageHom : Function.Injective (realImageHom (E := E) (n := n)) := by
   refine (injective_iff_map_eq_zero _).2 fun γ hγ ↦ funext fun i ↦ ?_
   obtain ⟨w⟩ : Nonempty (InfinitePlace E) := inferInstance
-  simpa [realImageHom, realImage_apply, scaleIdele_fst_ne_zero] using congrFun hγ (w, i)
+  simpa [realImageHom, realImage_apply] using congrFun hγ (w, i)
 
 variable (E n) in
 /-- The lattice `𝔞₀ⁿ` of `Eⁿ`: the vectors `γ` whose finite image `α⁻¹ γ` lies in `Ôⁿ`. -/
 noncomputable def idealLattice : AddSubgroup (n → E) :=
   (stdLattice E n).comap finiteImage.toAddMonoidHom
 
+/-- A vector `γ` lies in `𝔞₀ⁿ` exactly when its finite image lies in `stdLattice E n`. -/
 lemma mem_idealLattice {γ : n → E} : γ ∈ idealLattice E n ↔ finiteImage γ ∈ stdLattice E n :=
   Iff.rfl
 
@@ -128,6 +132,7 @@ lemma smul_mem_idealLattice {δ : E} (hδ : ↑δ ∈ Ô E) {γ : n → E} (hγ 
   rw [mem_idealLattice, map_smul, ← algebraMap_smul (𝔸f E)]
   exact smul_mem_stdLattice hδ hγ
 
+/-- For `δ ≠ 0`, a vector `y` lies in `δ⁻¹ 𝔞₀ⁿ` exactly when `δ • y` lies in `𝔞₀ⁿ`. -/
 lemma mem_inv_smul_idealLattice {δ : E} (hδ : δ ≠ 0) {y : n → E} :
     y ∈ δ⁻¹ • idealLattice E n ↔ δ • y ∈ idealLattice E n := by
   rw [AddSubgroup.mem_pointwise_smul_iff_inv_smul_mem₀ (inv_ne_zero hδ), inv_inv]
@@ -148,6 +153,7 @@ noncomputable def ratPhase (γ γ' : n → E) : ℂ := exp (2 * Real.pi * I * ra
 
 variable {F : (InfinitePlace E × n → ℂ) → ℂ}
 
+/-- The translation `T_0` by the zero vector is the identity. -/
 lemma ratShift_zero : ratShift (0 : n → E) F = F := by
   rw [ratShift, realImage_zero, thetaShift_zero]
 
@@ -162,6 +168,7 @@ lemma ratShift_ratShift (γ γ' : n → E) :
   rw [ratShift, ratShift, ratShift, realImage_add]
   exact isAppellHumbert_fockForm.thetaShift_thetaShift _ _
 
+/-- The Riemann form `{γ, γ'}` of rational vectors is antisymmetric. -/
 lemma ratRiemannForm_swap (γ γ' : n → E) : ratRiemannForm γ' γ = -ratRiemannForm γ γ' :=
   riemannForm_swap _ _
 
@@ -215,10 +222,12 @@ lemma ratPhase_eq (γ γ' : n → E) :
   rw [ratPhase, mul_assoc 2, mul_assoc 2, two_mul, exp_add, exp_ratRiemannForm,
     ← AddChar.map_add_eq_mul, ← two_mul, ← mul_assoc, two_mul_half, one_mul]
 
+/-- `ratPhase γ` is multiplicative in its second argument across addition of rational vectors. -/
 lemma ratPhase_add_right (γ y y' : n → E) :
     ratPhase γ (y + y') = ratPhase γ y * ratPhase γ y' := by
   simp only [ratPhase_eq, map_add, star_add, add_dotProduct, AddChar.map_add_eq_mul]
 
+/-- `ratPhase` is multiplicative in its first argument across addition of rational vectors. -/
 lemma ratPhase_add_left (γ γ' y : n → E) :
     ratPhase (γ + γ') y = ratPhase γ y * ratPhase γ' y := by
   simp only [ratPhase_eq, map_add, dotProduct_add, AddChar.map_add_eq_mul]
@@ -260,6 +269,8 @@ noncomputable def signedShift (γ : n → E) : Module.End ℂ ((InfinitePlace E 
   semichar (finiteImage γ) • ratShift γ
 
 omit [DecidableEq n] in
+/-- Evaluates `signedShift γ` on a function `F` as the rational shift scaled by the
+semicharacter of `finiteImage γ`. -/
 lemma signedShift_apply (γ : n → E) :
     signedShift γ F = semichar (finiteImage γ) • ratShift γ F := rfl
 
@@ -276,12 +287,8 @@ lemma semichar_finiteImage_add {E n : Type} [Field E] [CMType E] [WeilData E] [F
       semichar (finiteImage γ) * semichar (finiteImage γ') *
         exp (Real.pi * I * ratRiemannForm γ γ') := by
   -- For integral `x`, `x'` the factor `ψ₀ (c̄₀ x'* x)` in the law `semichar_add` is `1`.
-  have h_int : star traceOneAdele * star (finiteImage γ') ⬝ᵥ finiteImage γ ∈ Ô E :=
-    mul_mem (star_mem_Ô traceOneAdele_mem)
-      (star_dotProduct_mem (mem_idealLattice.1 hγ) (mem_idealLattice.1 hγ'))
-  have h_one :
-      selfDualAddChar E (star traceOneAdele * star (finiteImage γ') ⬝ᵥ finiteImage γ) = 1 :=
-    selfDualAddChar_eq_one_of_mem h_int
+  have h_one := selfDualAddChar_traceOne_dotProduct_eq_one
+    (mem_idealLattice.1 hγ) (mem_idealLattice.1 hγ')
   -- The finite cocycle is by definition `ψ₀ (x'* x / 2)`; the product formula evaluates it.
   have h_cocycle : (finHeisenberg E n).β (finiteImage γ) (finiteImage γ') =
       exp (Real.pi * I * ratRiemannForm γ γ') :=
@@ -310,6 +317,7 @@ structure IsThetaFunction (Y : AddSubgroup (n → E)) (F : (InfinitePlace E × n
   signedShift_eq : ∀ γ ∈ Y, signedShift γ F = F
 
 omit [DecidableEq n] in
+/-- The semicharacter is invariant under negating its finite adelic argument. -/
 lemma semichar_neg (x : n → 𝔸f E) : semichar (-x) = semichar x := by
   simp [semichar]
 
@@ -341,13 +349,14 @@ noncomputable def realLattice : Submodule ℤ (InfinitePlace E × n → ℂ) :=
   ((idealLattice E n).map realImageHom).toIntSubmodule
 
 omit [Fintype n] [DecidableEq n] in
+/-- A point lies in `realLattice E n` exactly when it is the real image of a vector of `𝔞₀ⁿ`. -/
 lemma mem_realLattice {x : InfinitePlace E × n → ℂ} :
     x ∈ realLattice E n ↔ ∃ γ ∈ idealLattice E n, realImage γ = x := Iff.rfl
 
 /-- The image of `𝔞₀ⁿ` is a lattice of full rank in `ℂ^(Φ × n)`. -/
 instance : IsFullRankLattice (realLattice E n) := by
   have h_unit : IsUnit (realImage fun _ : n ↦ (1 : E)) := by
-    simp [Pi.isUnit_iff, realImage_apply, scaleIdele_fst_ne_zero]
+    simp [Pi.isUnit_iff, realImage_apply]
   -- The image is the lattice `Variety.classLattice` of the trivial torsion class `⊥` for the scalar
   -- matrix `α`, in the real coordinates scaled by the image of `1`.
   let Q : Variety.RealVectors E n ≃L[ℝ] (InfinitePlace E × n → ℂ) :=
@@ -376,6 +385,7 @@ noncomputable def Space.entireThetaHom : 𝒮 V →ₗ[ℂ] (InfinitePlace E × 
   map_add' φ φ' := funext fun z ↦ by simp [entireTheta, add_div]
   map_smul' c φ := funext fun z ↦ by simp [entireTheta, mul_div_assoc]
 
+/-- Evaluates `V.entireThetaHom` on a vector `φ` as its theta function `entireTheta φ`. -/
 lemma Space.entireThetaHom_apply (φ : 𝒮 V) : V.entireThetaHom φ = entireTheta φ := rfl
 
 /-- A vector `φ` in the space `𝒮 V` of the Weil representation of `V` is determined by its theta

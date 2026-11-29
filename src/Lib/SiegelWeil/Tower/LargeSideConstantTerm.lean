@@ -7,7 +7,6 @@ public import Lib.SiegelWeil.Tower.FiniteTateIntegral
 public import Lib.SiegelWeil.Tower.LineGaussSums
 import Lib.ClassField.HeckeCharacter.TameModulus
 import Lib.DiscreteSeries.Haar.TotalMass
-import Lib.Shimura.Uniformisation.HolomorphicFamilies
 
 /-!
 # Removing a plane: the constant term on the side of the large space
@@ -502,22 +501,24 @@ theorem integral_coneKernel (hv : IsSchwartzVector v) {x : ℝ} (hx : 0 < x) :
   exact integral_congr_ae (.of_forall fun h ↦ (stdKernelForm 𝔠 W V σ y g h).integral_comp_comm
     (integrable_coneIntegrand A X μ β hx hv).1)
 
-/-- For a Schwartz vector the integral of the cone kernel is continuous in the exponent `x` on every
-interval `[1, x₁]`. -/
-theorem continuousOn_integral_coneKernel (hv : IsSchwartzVector v) {x₁ : ℝ} (hx₁ : 1 ≤ x₁) :
-    ContinuousOn
+/-- For a Schwartz vector the integral of the cone kernel is real-analytic in the positive
+exponent `x`. -/
+theorem analyticOnNhd_integral_coneKernel (hv : IsSchwartzVector v) :
+    AnalyticOnNhd ℝ
       (fun x : ℝ ↦ ∫ p : G E t × maxCompact E t' × (InfinitePlace E → ℂ)ˣ,
         coneKernel 𝔠 A X σ v y g β x p ∂V.quotMeasure.prod (haar.prod haar))
-      (Icc 1 x₁) := by
-  -- In `x` the integral is a Mellin transform that converges at both ends of the interval.
+      (Ioi 0) := by
+  -- The positive exponents `x / 2` and `x + 1` bracket `x`.
   have h_int {x : ℝ} (hx : 0 < x) :
       Integrable (coneKernel 𝔠 A X σ v y g β x) (V.quotMeasure.prod (haar.prod haar)) :=
     integrable_coneKernel A X y g β hv hx
   simp only [funext (coneKernel_eq A X y g β _)] at h_int ⊢
-  obtain ⟨-, h_cont, -⟩ := analyticOnNhd_integral_mul_rpow (fun _ ↦ ideleAbs_pos)
+  intro x hx
+  have hx_pos : 0 < x := hx
+  obtain ⟨-, -, h_an⟩ := analyticOnNhd_integral_mul_rpow (fun _ ↦ ideleAbs_pos)
     (continuous_ideleAbs_realIdele.measurable.comp measurable_snd.snd)
-    (h_int one_pos).hasFiniteIntegral (h_int (one_pos.trans_le hx₁))
-  exact h_cont
+    (h_int (half_pos hx_pos)).hasFiniteIntegral (h_int (add_pos hx_pos one_pos))
+  exact h_an x ⟨half_lt_self hx_pos, lt_add_one x⟩
 
 end
 section
@@ -641,7 +642,8 @@ theorem integral_zetaIntegrand_of_one_le
   have h_L : ContinuousOn (𝔠.character.L 𝔠.ramifiedPlaces) (Icc 1 (x + 1)) :=
     (continuousOn_L 𝔠).mono Icc_subset_Ici_self
   have h_right : ContinuousOn rhs (Icc 1 (x + 1)) :=
-    (continuousOn_integral_coneKernel A X y g β hv (by linarith)).mul
+    ((analyticOnNhd_integral_coneKernel A X y g β hv).continuousOn.mono
+      (t := Icc 1 (x + 1)) fun _ hz ↦ one_pos.trans_le hz.1).mul
       ((continuous_const.mul h_pow).continuousOn.mul (h_L.mul_const _))
   have h_left : Continuous tate :=
     h_cont.comp (by cases β <;> simp only [Bool.cond_false, Bool.cond_true] <;> fun_prop)
@@ -769,24 +771,24 @@ theorem exists_zetaIntegral (σ' : b ⊕ r' ≃ n') (σ : b ⊕ r ≃ n) (hn : 2
   -- sum over `Eˣ` unfolds to a product; by continuity the value is the same at `x = 1`.
   obtain ⟨cUnfold, h_cUnfold, h_unfold⟩ := exists_planeConstantTerm_eq_integral A X σ' hn
   obtain ⟨lineConst, h_lineConst⟩ := exists_lineValue_eq A X σ' σ μ
-  choose ρ hρ_haar hρ using exists_haar_ideleParts E
-  let vol (β : Bool) : ℝ := (ρ β).real (idelesUnitOff (K := E) ∅)
-  have h_vol (β : Bool) : 0 < vol β := measureReal_idelesUnitOff_empty_pos (ρ β)
-  refine ⟨fun β ↦ |cUnfold| * ‖(lineConst β).val‖ * vol β, fun β ↦ ?_, fun 𝔠 ↦ ?_⟩
-  · exact mul_pos (mul_pos (abs_pos.2 h_cUnfold) (norm_pos_iff.2 (lineConst β).ne_zero)) (h_vol β)
+  obtain ⟨ρ, hρ_haar, hρ⟩ := exists_haar_ideleParts E
+  let vol : ℝ := ρ.real (idelesUnitOff (K := E) ∅)
+  have h_vol : 0 < vol := measureReal_idelesUnitOff_empty_pos ρ
+  refine ⟨fun β ↦ |cUnfold| * ‖(lineConst β).val‖ * vol, fun β ↦ ?_, fun 𝔠 ↦ ?_⟩
+  · exact mul_pos (mul_pos (abs_pos.2 h_cUnfold) (norm_pos_iff.2 (lineConst β).ne_zero)) h_vol
   obtain ⟨γ, hγ, hγ_factor⟩ := h_lineConst 𝔠
   obtain ⟨c, hc_abs, hc⟩ := exists_lineFinFactor_uniformizer_eq 𝔠
   let K : (𝔸 E)ˣ := shiftIdele c
   let Q : ℝ := ∏ w : 𝔠.ramifiedPlaces, (w.val.q : ℝ)
   have hQ : 0 < Q := Finset.prod_pos fun w _ ↦ by simp [FinPlace.q_bounds]
   -- The Gauss sum `γ` has modulus `Q ^ (-1/2)`, and `|K| = Q |α₀|`.
-  refine ⟨fun β ↦ cUnfold * lineConst β * vol β * (γ * √Q) * 𝔠.character.baseChange.val K, fun β ↦
+  refine ⟨fun β ↦ cUnfold * lineConst β * vol * (γ * √Q) * 𝔠.character.baseChange.val K, fun β ↦
     ?_,
     fun v hv y hy u g hu ↦ ?_⟩
   · have h_norm : ‖γ‖ * √Q = 1 := by
       rw [← sqrt_sq (norm_nonneg γ), hγ, ← sqrt_mul (by positivity), inv_mul_cancel₀ hQ.ne',
         Real.sqrt_one]
-    simp [abs_of_pos (h_vol β), abs_of_nonneg (sqrt_nonneg Q), h_norm, Circle.norm_coe]
+    simp [abs_of_pos h_vol, abs_of_nonneg (sqrt_nonneg Q), h_norm, Circle.norm_coe]
   have h_factor : LineValueFactors 𝔠 A X σ v y g (planeDatum 𝔠 A σ' v y)
       fun β ↦ lineConst β * γ := hγ_factor v y hy g
   let f : 𝒮 (W'.hom V') := planeDatum 𝔠 A σ' v y

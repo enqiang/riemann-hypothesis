@@ -44,28 +44,7 @@ namespace New.Variety
 
 variable {E n Z : Type} [Field E] [Fintype n] [DecidableEq n] {y : GL n E}
 
-/-- For y in GL_n(E) with separable characteristic polynomial P and an embedding t of E into ℂ,
-the numbering `New.Variety.numberedRoots` lists the complex roots of t(P), each once. -/
-lemma roots_eq_map_numberedRoots (h_sep : y.val.charpoly.Separable) (t : E →+* ℂ) :
-    (y.val.charpoly.map t).roots = (univ : Finset n).val.map (numberedRoots t y.val.charpoly) := by
-  -- A separable polynomial of degree `card n` has `card n` distinct complex roots, so they can be
-  -- numbered by `n`, and `roots_map_eq_map_numberedRoots` applies.
-  obtain ⟨r, hr⟩ : ∃ r : n ↪ ℂ,
-      univ.map r = ⟨(y.val.charpoly.map t).roots, nodup_roots h_sep.map⟩ :=
-    Embedding.exists_of_card_eq_finset (by simp [card_roots_eq_natDegree])
-  exact roots_map_eq_map_numberedRoots ⟨r, (congrArg Finset.val hr).symm⟩
-
-/-- If the characteristic polynomial of y is separable, then each numbered root of its image under t
-is a root of the characteristic polynomial of the image of y under t. -/
-lemma isRoot_numberedRoots (h_sep : y.val.charpoly.Separable) (t : E →+* ℂ) (i : n) :
-    (y.map t).val.charpoly.IsRoot (numberedRoots t y.val.charpoly i) :=
-  isRoot_of_mem_roots (by simp [roots_eq_map_numberedRoots h_sep, charpoly_map])
-
 variable [CMType E]
-
-lemma eval_interpolate_univ_node (r : n ↪ ℂ) (f : n → ℂ) (i : n) :
-    (interpolate univ r f).eval (r i) = f i :=
-  eval_interpolate_at_node _ r.injective.injOn (mem_univ i)
 
 /-- The element y is an elliptic similitude of β with multiplier ν: its characteristic polynomial is
 irreducible, ν ≠ 0, yᴴβy = νβ, and under each embedding of the CM type every complex root r of the
@@ -152,10 +131,15 @@ lemma exists_eigenbasis_diag_form {ν : ℚ} {β : Matrix n n E} (h : IsElliptic
     let s : GL n ℂ := diagGL fun i ↦ .mk0 (t i / c i) (by simp [hc_ne])
     refine ⟨k * s, gram_mul_of_gram_eq hd ?_, ?_⟩
     · -- entrywise `t / c̄ * (d * t / c) = t / c̄ * (c̄ * c / c) = t`
-      simp [s, signMatrix, ← mul_div_assoc, hc, mul_assoc]
+      simp only [coe_diagGL, Units.val_mk0, diagonal_conjTranspose, diagonal_mul_diagonal,
+        Pi.star_apply, star_div₀, star_intCast, Complex.star_def, ← mul_div_assoc, mul_assoc,
+        hc, signMatrix, diagonal_eq_diagonal_iff, s]
       intro i
       field [hc_ne]
-    · simp [s, ← mul_assoc g, ← hk, ← map_inv, mul_assoc]
+    · simp only [_root_.mul_inv_rev, ← map_inv, Units.val_mul, coe_diagGL, Pi.inv_apply,
+        Units.val_inv_eq_inv_val, Units.val_mk0, inv_div, coe_units_inv, mul_assoc,
+        ← mul_assoc g, ← hk, diagonal_mul_diagonal, inv_mul_cancel_left_of_invertible,
+        diagonal_eq_diagonal_iff, s]
       intro i
       field [hc_ne]
 

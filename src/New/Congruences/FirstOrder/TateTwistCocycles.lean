@@ -155,8 +155,9 @@ lemma apply_eq_zero_of_mem_obeying_crysRelations {e ν : ℕ}
       .single ⟨s * g * s⁻¹, h_dec'⟩ 1
     simpa [rel] using mem_obeying.1 h_crys _
       ⟨_, ⟨vℓ, rfl⟩, rel, fun y hy ↦ by simp [rel, h_zero y hy], rfl⟩
-  -- Compute `z (s⁻¹ * (s * g * s⁻¹)) = z (g * s⁻¹)` in two ways.
-  simpa [← mul_assoc, h_coc g, h_one, h_conj] using h_coc s⁻¹ (s * g * s⁻¹)
+  -- Conjugating by s transports the cocycle value by a unit, so zero is detected on either side.
+  exact ((Group.isUnit s).map (tateTwist ℓ E O e)).smul_eq_zero.mp <|
+    (cocycle_conj_eq_smul h_coc (γ := s) (g := g) (by rw [h_one, one_smul])).symm.trans h_conj
 
 /-- Let the places `w j` off `ℓ`, with tame generators `τ j`, elements `φ j` and exponents
 `0 < ty j < t`, form a triangle of primes for `g₀` (`IsPrimeTriangle`). The following is used:
@@ -273,8 +274,8 @@ lemma hasTriangleCost_tateTwist [Fintype J] [LinearOrder J] {ν : ℕ} {w : J �
     have h_step : ℓ ^ h • (z + z ∘ conjGal) (τ j) = 0 := h_tri.pow_smul_eq_zero O j _ h_even h_prev'
     simpa [← Nat.cast_smul_eq_nsmul O, eq_neg_iff_add_eq_zero] using h_step
   · -- The loss: a cocycle that obeys the local crystalline relations vanishes on `L`.
-    exact relLength_le_of_mapsTo 1 (by simp) fun z hz h_loc g hg ↦
-      apply_eq_zero_of_mem_obeying_crysRelations (h_coc hz) h_loc hg
+    exact relLength_anti_right_of_inf_le fun z hz g hg ↦
+      apply_eq_zero_of_mem_obeying_crysRelations (h_coc hz.1) hz.2 hg
   · -- The cocycles in `S` kill the tame generators, so they are unramified off `ℓ`.
     have hS_tame z (hz : z ∈ S) : ∀ k : J × Bool, z (withConjInv τ k) = 0 := by
       rintro ⟨j, copy⟩

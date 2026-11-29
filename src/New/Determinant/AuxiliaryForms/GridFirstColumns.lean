@@ -72,15 +72,6 @@ lemma finMean_isUnit_indicator {n R : Type} [Fintype n] [DecidableEq n] [CommRin
   simp [finMean, card_congr of.symm, sq, pow_mul, ↓finsum_eq_sum_of_fintype,
     (card_congr (.ofInjective _ Units.val_injective)).trans (card_subtype IsUnit)]
 
-/-- The edges of a first column in the two grids are disjoint. -/
-lemma disjoint_edges_column {D : Data P} {b : ℕ} (hb : b ≤ D.m) :
-    Disjoint ((GridPath.column hb).edges false) ((GridPath.column hb).edges true) := by
-  rw [disjoint_left]
-  rintro ⟨u, v⟩ h_false h_true
-  have hu_false : u.1 = false := (GridPath.eq_and_le_of_mem_edges h_false).1
-  have hu_true : u.1 = true := (GridPath.eq_and_le_of_mem_edges h_true).1
-  simp [hu_false] at hu_true
-
 /-- Reduction modulo `𝔪₀ = π_M Q` from the residue ring of `𝔪 = 𝔟Q` (`reduceToTriangle ϑ false`, for
 the grid of the `Y`) is a local homomorphism, because the two moduli have the same primes. -/
 instance (D : Data P) (ϑ : D.MFoldTwist) : IsLocalHom (reduceToTriangle ϑ false) where
@@ -270,24 +261,22 @@ lemma exists_petersson_eq_diagonalPeriodForm (D : Data P)
     have hv : v.val ∈ levelOf (D.levelPlaces ϑ).placeAt ⊥ := by
       refine D.chosenLevel_inf_trivialOn_le ϑ ⟨hv_chosen, ?_⟩
       -- At the primes of `ϑ` it is trivial: they are none of those on which it is supported.
-      have h_notMem (w : FinPlace D.E) (hw : w ∈ ϑ.Q ∨ star w ∈ ϑ.Q) :
-          w ∉ (D.gridModulus 1).places := by
-        simp [places_twistModulus, IsChosen, toAutChar_one_and_toTwist_one_and_Q_one,
-          (normQ_mem_and_notMem_of_mem_Q D ϑ.toTwist.toTameChar hw).2]
-      simpa using fun w hw ↦ mem_supportedOn.1 hv_supp w (h_notMem w (.inl hw))
-        (h_notMem (star w) (.inr (by simpa using hw)))
+      have h_disjoint :
+          Disjoint (↑ϑ.Q : Set (FinPlace D.E)).conjClosure (D.gridModulus 1).places :=
+        Set.disjoint_left.2 fun w hw ↦ by
+          simp [places_twistModulus, IsChosen, toAutChar_one_and_toTwist_one_and_Q_one,
+            (normQ_mem_and_notMem_of_mem_Q D ϑ.toTwist.toTameChar hw).2]
+      exact Gf.supportedOn_le_trivialOn_of_disjoint h_disjoint.conjClosure_right.symm hv_supp
     calc conjPeriod φ (ρ u y)
       _ = star (diagonalPeriodForm ϑ zero_le g ((D.gridSpace 0 false 0 0).formRep
             (D.gridKernel false 0 0 true) (u * v).val (conjForm he_star y)) φ) := by
         have h_form : conjForm he_star (ρ u y) =
             (D.gridSpace 0 false 0 0).formRep (D.gridKernel false 0 0 true) (u * v).val
               (conjForm he_star y) := by
-          refine Subtype.ext (funext fun x ↦ ?_)
-          have h_g : (x * (1, u.val)) * (1, v.val) = x * (1, u.val * v.val) := by
-            rw [mul_assoc]
-            exact congrArg (x * ·) (Prod.ext (one_mul 1) rfl)
-          exact congrArg star ((mem_levelSpace_formRep_iff.1 hy v.1 hv (x * (1, u.1))).symm.trans
-            (congrArg y.val h_g))
+          have h_uv : ρ u y = ρ (u * v).val y := by
+            rw [Subgroup.coe_mul, map_mul, mul_apply_eq_comp,
+              (hy ⟨v.val, hv⟩).trans (one_smul ℂ y)]
+          rw [h_uv, ← formRep_conjForm he_star]
         have h_diag : diagonalPeriodForm 1 zero_le g = diagonalPeriodForm ϑ zero_le g := by
           simp only [diagonalPeriodForm, pow_zero]
         rw [conjPeriod_apply, h_diag, h_form]
@@ -378,7 +367,7 @@ lemma diagonalPeriodForm_tupleAction {D : Data P} {ϑ : D.MFoldTwist} {g : NodeF
   let p : GridPath 0 D.m 0 0 := .column D.m.zero_le
   have h_char : edgeCharProd g (TwoGridPath.first D.m).edges =
       edgeCharProd g (p.edges false) * edgeCharProd g (p.edges true) :=
-    prod_union (disjoint_edges_column _)
+    prod_union (p.disjoint_edges_of_ne p Bool.false_ne_true)
   have h_false : (D.gridSpace 0 false 0 0).formRep (D.gridKernel false 0 0 true) u.val
         (p.formMap (tupleAction g S) false y') =
       edgeCharProd g (p.edges false) • p.formMap S false y' :=
@@ -414,23 +403,13 @@ lemma sum_tuplesOn_union {ϑ : D.MFoldTwist} {w w' : Finset (GridNode × GridNod
     (hw : Disjoint w w') (F : EdgeTuple ϑ → ℂ) :
     ∑ S ∈ tuplesOn ϑ (w ∪ w'), F S =
       ∑ S ∈ tuplesOn ϑ w, ∑ S' ∈ tuplesOn ϑ w', F (w.piecewise S S') := by
-  rw [← sum_product']
-  -- The inverse of gluing cuts a tuple into its parts on `w` and off `w`.
-  refine sum_nbij' (fun S ↦ (w.piecewise S 0, w.piecewise 0 S)) (fun p ↦ w.piecewise p.1 p.2)
-    (fun S hS ↦ by
-      simp only [mem_product, mem_tuplesOn] at hS ⊢
-      refine ⟨fun e he ↦ by simp [Finset.piecewise, he], fun e he ↦ ?_⟩
-      by_cases h : e ∈ w
-      · simp [Finset.piecewise, h]
-      · simp [Finset.piecewise, h, hS e (by simp [h, he])])
-    (fun p hp ↦ by
-      simp only [mem_product, mem_tuplesOn] at hp ⊢
-      intro e he
-      simp only [mem_union, not_or] at he
-      simp [Finset.piecewise, he.1, hp.2 e he.2])
-    (fun S _ ↦ by simp [piecewise_same]) (fun p hp ↦ ?_) fun S _ ↦ by simp [piecewise_same]
-  simp only [mem_product, mem_tuplesOn] at hp
-  ext e : 2 <;> by_cases he : e ∈ w <;> simp [he, hp, disjoint_left.1 hw]
+  rw [sum_tuplesOn_union_updateFinset hw]
+  refine sum_congr rfl fun S hS ↦ ?_
+  rw [sum_tuplesOn]
+  refine sum_congr rfl fun y _ ↦ congrArg F (funext fun e ↦ ?_)
+  by_cases he : e ∈ w
+  · simp [updateFinset, he, disjoint_left.mp hw he]
+  · simp [updateFinset, he, mem_tuplesOn.mp hS e he]
 
 /-- The edges of the column from `(0, m)` down to `(0, b)` in the grid `z` are those from `(0, i)`
 to `(0, i + 1)` with `b ≤ i < m`. -/
@@ -495,16 +474,10 @@ inclusion modulo `𝔪₀ = triangleModulus false ϑ`, then `y` has a left inver
 lemma hasLeftInv_of_edgePointDatum_ne_zero {ϑ : D.MFoldTwist} {b : ℕ}
     {y : Matrix (D.NodeIndex (false, 0, b + 1)) (D.NodeIndex (false, 0, b))
       (gridModulus ϑ).ResidueRing} (hy : edgePointDatum false b y ≠ 0) : HasLeftInv y := by
-  -- The transposed inclusion times `y` reduces to `1`, so it is invertible.
   let u : D.NodeIndex (false, 0, b) ↪ D.NodeIndex (false, 0, b + 1) := .inl
-  let J : Matrix (D.NodeIndex (false, 0, b + 1)) (D.NodeIndex (false, 0, b))
-      (gridModulus ϑ).ResidueRing := inclMatrix _ u
   have h_red : y.map (reduceToTriangle ϑ false) = inclMatrix _ u := Pi.support_single_subset hy
-  have h_unit : IsUnit (Jᵀ * y) := isUnit_of_mapMatrix (reduceToTriangle ϑ false) <| by
-    simp only [J, RingHom.mapMatrix_apply, Matrix.map_mul, transpose_map]
-    rw [h_red, map_inclMatrix, inclMatrix_transpose_mul_self u]
-    exact isUnit_one
-  exact ⟨_ * Jᵀ, (Matrix.mul_assoc ..).trans h_unit.val_inv_mul⟩
+  refine HasLeftInv.of_map_mul_eq_one (reduceToTriangle ϑ false) (inclMatrix _ u)ᵀ ?_
+  rw [transpose_map, map_inclMatrix, h_red, inclMatrix_transpose_mul_self u]
 
 /-! ### The period -/
 
@@ -609,7 +582,8 @@ lemma pairing_transposedChain_eq_sum {ϑ : D.MFoldTwist}
           B ((GridPath.column D.m.zero_le).formMap S false y')
             ((GridPath.column D.m.zero_le).formMap S true φ) := by
   set p : GridPath 0 D.m 0 0 := .column D.m.zero_le
-  have h_disjoint : Disjoint (p.edges false) (p.edges true) := disjoint_edges_column _
+  have h_disjoint : Disjoint (p.edges false) (p.edges true) :=
+    p.disjoint_edges_of_ne p Bool.false_ne_true
   have h_glue_true (S S' : EdgeTuple ϑ) :
       ∀ e ∈ p.edges true, (p.edges false).piecewise S S' e = S' e :=
     fun e he ↦ piecewise_eq_of_notMem _ _ _ (disjoint_right.1 h_disjoint he)
@@ -640,8 +614,6 @@ lemma pairing_transposedChain_eq_sum {ϑ : D.MFoldTwist}
 
 /-! ### Invariance -/
 
--- Keeps definitional checks from unfolding the finite sums.
-seal Finset.univ in
 /-- Let `k` be an invertible matrix modulo `gridModulus ϑ = 𝔟Q` in the level `nodeLevel` at a node
 `(z, 0, i)` of the first column: the trivial subgroup for `z = false`, the kernel of reduction
 modulo `𝔟` for `z = true`. Then `k` reduces to `1` under `reduceToTriangle ϑ z`, the reduction

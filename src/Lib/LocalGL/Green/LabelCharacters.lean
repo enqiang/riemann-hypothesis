@@ -6,7 +6,10 @@ import Mathlib.NumberTheory.MulChar.Lemmas
 import Mathlib.RingTheory.Artinian.Instances
 import Mathlib.RingTheory.Coalgebra.CoassocSimps
 import Mathlib.RingTheory.PicardGroup
+import TauCeti.FieldTheory.Finite.FrobeniusFixed
 import TauCeti.RepresentationTheory.Character.Basic
+import TauCeti.RepresentationTheory.CharacterTable.CentralIdempotent
+import TauCeti.RepresentationTheory.Simple.Basic
 public import Lib.General.Geometry.GaloisCovers
 public import Lib.LocalGL.Shintani.CosetDescent
 import Lib.General.NumberTheory.FrobeniusOrbits
@@ -104,16 +107,9 @@ lemma labelChar_X_sub_C (χ : MulChar k ℂ) :
 algebraically closed field `K` is fixed by `x ↦ x ^ q`, where `q` is the order of `k`. -/
 lemma splits_of_forall_root_pow_card_eq [IsAlgClosed K]
     (h_roots_fixed : ∀ x : K, aeval x c = 0 → x ^ Nat.card k = x) : c.Splits := by
-  -- It suffices that each root `x` lies in `k`, that is, that its minimal polynomial is linear.
-  refine .of_splits_map_of_injective (algebraMap k K).injective (IsAlgClosed.splits _)
-    fun x hx_mem ↦ ?_
-  obtain ⟨hc_ne, hx_root⟩ : c ≠ 0 ∧ aeval x c = 0 := mem_aroots.mp hx_mem
-  have hx_fixed : x ^ Nat.card k ^ 1 = x := by rw [pow_one, h_roots_fixed x hx_root]
-  have h_irred : Irreducible (minpoly k x) :=
-    minpoly.irreducible (IsAlgebraic.isIntegral ⟨c, hc_ne, hx_root⟩)
-  have h_deg_dvd : (minpoly k x).natDegree ∣ 1 :=
-    (root_pow_card_pow_eq_self_iff h_irred (minpoly.aeval k x)).mp hx_fixed
-  exact minpoly.natDegree_eq_one_iff.mp (Nat.dvd_one.mp h_deg_dvd)
+  refine .of_splits_map_of_injective (algebraMap k K).injective (IsAlgClosed.splits _) fun x hx ↦ ?_
+  exact (TauCeti.FiniteField.pow_natCard_eq_self_iff_mem_range_algebraMap (K := k) x).mp
+    (h_roots_fixed x (mem_aroots.mp hx).2)
 
 /-- A label `c` of degree `r` that splits over `k` is the product of the `X - charName T (χ i)`
 for some `r` multiplicative characters `χ i` of `k`. -/
@@ -323,6 +319,23 @@ attribute [local instance low] Fintype.ofFinite
 variable {n ι : Type _} [Fintype n] [DecidableEq n] [Fintype ι] [DecidableEq ι] {k : Type _}
   [Field k] [Finite k]
 
+/-- For a Green label `p`, the label idempotent equals the primitive central idempotent of an
+irreducible representation with Green character `Ξ_p`. -/
+private lemma labelIdem_eq_primitiveCentralIdempotent
+    [Invertible (Nat.card (GL n k) : ℂ)] (p : Polynomial k) (hp : IsLabel (Fintype.card n) p)
+    (V : FDRep ℂ (GL n k)) [Representation.IsIrreducible V.ρ]
+    (hV : V.character = (labelChar (faithfulChar k) p).evalGL) :
+    labelIdem n p = TauCeti.Representation.primitiveCentralIdempotent V.ρ := by
+  classical
+  ext x
+  simp only [labelIdem, hp, ite_true, coeff_groupAlgElem,
+    Finsupp.equivFunOnFinite_symm_apply_apply,
+    TauCeti.Representation.primitiveCentralIdempotent_coeff, ← hV]
+  change V.character 1 / Nat.card (GL n k) * starRingEnd ℂ (V.character x) =
+    (Nat.card (GL n k) : ℂ)⁻¹ * V.character 1 * V.character x⁻¹
+  have hchar : IsChar V.character := ⟨V, rfl⟩
+  rw [div_eq_inv_mul, hchar.apply_inv]
+
 /-- Each polynomial c over k gives an element e_c of ℂ[G], where G = GL_n(k). If c is a label of
 degree |n| (monic, squarefree, nonzero constant term), e_c = ∑_g (Ξ_c(1)/|G|)·conj Ξ_c(g)·g, with
 Green's class function Ξ_c formed with a fixed faithful character. If c is not such a label,
@@ -334,17 +347,30 @@ lemma labelIdem_orthogonal : OrthogonalIdempotents (labelIdem (k := k) n) := by
   obtain h | ⟨hc, hd⟩ := em' (IsLabel (Fintype.card n) c ∧ IsLabel (Fintype.card n) d)
   · -- If `c` or `d` is not a label of degree `|n|`, one factor is `0`.
     aesop (add simp labelIdem)
-  ext x
-  -- Convolution identity of the irreducible character `Ξ d` paired with `Ξ c`.
-  have h_conv := (hd.isIrreducibleChar_labelChar (n := n) (faithfulChar k)).mul_classInner_translate
-    (φ := (labelChar (faithfulChar k) c).evalGL) isClassFunction_evalGL x⁻¹
-  simp only [classInner_evalGL, rankInner_labelChar _ hd c hc, finMean,
-    finsum_eq_sum_of_fintype, Nat.card_eq_fintype_card] at h_conv
-  simp [hc, hd, apply_ite (coeff · x), eq_comm (a := c),
-    ← (hc.isIrreducibleChar_labelChar (n := n) (faithfulChar k)).isChar.apply_inv,
-    mul_mul_mul_comm _ _ (_ / _), ← mul_sum, labelIdem, coeff_mul_apply_right,
-    Finsupp.sum_fintype]
-  grind
+  let : Invertible (Nat.card (GL n k) : ℂ) :=
+    invertibleOfNonzero (Nat.cast_ne_zero.2 Nat.card_pos.ne')
+  obtain ⟨V, hV_simple, hV⟩ := hc.isIrreducibleChar_labelChar (n := n) (faithfulChar k)
+  have := FDRep.isIrreducible_of_simple V
+  by_cases hcd : c = d
+  · subst d
+    rw [ite_eq_left rfl, labelIdem_eq_primitiveCentralIdempotent c hc V hV,
+      TauCeti.Representation.primitiveCentralIdempotent_mul_primitiveCentralIdempotent,
+      ite_eq_left ⟨Representation.Equiv.refl _⟩]
+  obtain ⟨W, hW_simple, hW⟩ := hd.isIrreducibleChar_labelChar (n := n) (faithfulChar k)
+  have := FDRep.isIrreducible_of_simple W
+  have hne : ¬ Nonempty (Representation.Equiv V.ρ W.ρ) := by
+    rintro ⟨e⟩
+    have he := Representation.char_iso e
+    change V.character = W.character at he
+    have hnorm := (hc.isIrreducibleChar_labelChar (n := n) (faithfulChar k)).classInner_self
+    have hzero := rankInner_labelChar (faithfulChar k) hc d hd
+    rw [ite_eq_right hcd] at hzero
+    rw [← classInner_evalGL, ← hV, ← hW, ← he, hV, hnorm] at hzero
+    exact one_ne_zero hzero
+  rw [ite_eq_right hcd, labelIdem_eq_primitiveCentralIdempotent c hc V hV,
+    labelIdem_eq_primitiveCentralIdempotent d hd W hW,
+    TauCeti.Representation.primitiveCentralIdempotent_mul_primitiveCentralIdempotent,
+    ite_eq_right hne]
 
 /-- The coefficients of `e_c = New.labelIdem n c` form a class function on `GL_n(k)`: they are
 constant on conjugacy classes. -/

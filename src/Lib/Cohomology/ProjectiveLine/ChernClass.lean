@@ -137,6 +137,7 @@ def compatibleRootsOfUnity :
       exists_compatible_roots _
     exact ⟨(ℓ • χ).toMultiplicativeLeft, by simp [hχ], by simpa [← map_nsmul, hχ] using hζ⟩
 
+/-- The homomorphism `compatibleRootsOfUnity` takes the value `1` at `1`. -/
 lemma compatibleRootsOfUnity_ofAdd_one :
     (compatibleRootsOfUnity (A := A) (ℓ := ℓ)).val (Multiplicative.ofAdd 1) = 1 :=
   compatibleRootsOfUnity.property.left
@@ -372,7 +373,11 @@ lemma TorsionCoeff.tateAction_comm :
 /-- The product with a class ξ in total Ext(P, 𝕋), 𝕋 the Tate module `New.Variety.tateModule`. For
 S with flat values it is the additive map y ↦ y · ξ from total Ext(S, M) to total Ext(S ⊗ P, M),
 where y · ξ is the Yoneda composite S ⊗ P → S ⊗ 𝕋 → M ⊗ 𝕋 → M of S ⊗ ξ, y ⊗ 𝕋 and
-`New.Variety.TorsionCoeff.tateAction`. -/
+`New.Variety.TorsionCoeff.tateAction`.
+
+`M.mulClass ξ y` is elaborated before it is compared with the type expected of it
+(`elab_without_expected_type`): only `y` determines `S`; see `New.Variety.TotalH.map`. -/
+@[elab_without_expected_type]
 def TorsionCoeff.mulClass [HasFlatValues S] (ξ : TotalH P (tateModule g)) :
     TotalH S M.functor →+ TotalH ((abTensor.obj S).obj P) M.functor :=
   (ξ.map (abTensor S)).comp.comp (mapThenComp (abTensor.flip (tateModule g)) M.tateAction.toTotalH)

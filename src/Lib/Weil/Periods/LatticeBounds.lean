@@ -39,6 +39,8 @@ by its local components. Source: O'Meara, Introduction to Quadratic Forms, §81.
 
 @[expose] public section
 
+open IsDedekindDomain (FiniteAdeleRing)
+
 open Matrix Pointwise Valued
 
 noncomputable section
@@ -97,7 +99,7 @@ lemma smul_idem_smul_mem_lattice {c : 𝔸f E} (hc : ∀ w ∈ T, v (c w) = 1) :
     c • idem T • y ∈ V.lattice x ↔ idem T • y ∈ V.lattice x := by
   rw [smul_comm]
   simp +contextual only [idem_smul_mem_lattice, mulVec_smul, Pi.smul_apply, smul_eq_mul,
-    finAdele_mul_apply, map_mul, hc, one_mul]
+    FiniteAdeleRing.mul_apply, map_mul, hc, one_mul]
 
 /-- A vector lies in a lattice if and only if its parts at the places of `T` and off `T` do. -/
 lemma mem_lattice_iff_idem_smul (T : Set (FinPlace E)) :
@@ -109,8 +111,23 @@ lemma mem_lattice_iff_idem_smul (T : Set (FinPlace E)) :
 end Space
 
 namespace Grading
-
 variable {Y : Grading V N X s}
+
+variable (Y) in
+/-- For `x` satisfying `Y.HasLatticeBounds q.val k x` with `q` invertible, intersecting
+the preimage of `(Y.latticeMinus x).map U.mkQ` under `U.mkQ` with `Y.stringProj.range`
+recovers `Y.latticeMinus x` by the modular law. -/
+private lemma latticeMinus_recover_of_hasLatticeBounds
+    (q : (𝔸f E)ˣ) (k : ℕ)
+    (U : Submodule (Ô E) (ι → 𝔸f E))
+    (h_inter : U ⊓ (Y.stringProj.range.restrictScalars (Ô E)) ≤
+      star q.val ^ k • Y.latticeMinus 1)
+    {x : Gf E ι} (hx : Y.HasLatticeBounds q.val k x) :
+    ((Y.latticeMinus x).map U.mkQ).comap U.mkQ ⊓
+      (Y.stringProj.range.restrictScalars (Ô E)) = Y.latticeMinus x := by
+  have h_le : Y.latticeMinus x ≤ Y.stringProj.range.restrictScalars (Ô E) := inf_le_right
+  rw [Submodule.comap_map_mkQ, sup_comm, sup_inf_assoc_of_le U h_le,
+    sup_eq_left.2 (h_inter.trans hx.lower)]
 
 variable (Y) in
 /-- For an invertible finite adele `q`, the points `x` of the finite adelic unitary group with the
@@ -131,12 +148,9 @@ lemma finite_image_latticeMinus (q : (𝔸f E)ˣ) (k : ℕ) :
     rintro _ ⟨⟨u, hu, rfl⟩, z, hz : Y.stringProj z = star q.val ^ k • u⟩
     exact Submodule.smul_mem_pointwise_smul u _ _ (mem_latticeMinus.2 ⟨hu,
       (q.isUnit.star.pow k).smul_left_cancel.1 <| by rw [← map_smul, ← hz, stringProj_stringProj]⟩)
-  -- By the modular law `(Λ'⁻ + U) ∩ X^⊥ = Λ'⁻ + (U ∩ X^⊥) = Λ'⁻`.
   have h_recover {x : Gf E ι} (hx : Y.HasLatticeBounds q.val k x) :
-      ((Y.latticeMinus x).map U.mkQ).comap U.mkQ ⊓ P = Y.latticeMinus x := by
-    have h_le : Y.latticeMinus x ≤ P := inf_le_right
-    rw [Submodule.comap_map_mkQ, sup_comm, sup_inf_assoc_of_le U h_le,
-      sup_eq_left.2 (h_inter.trans hx.lower)]
+      ((Y.latticeMinus x).map U.mkQ).comap U.mkQ ⊓ P = Y.latticeMinus x :=
+    Y.latticeMinus_recover_of_hasLatticeBounds q k U h_inter hx
   refine Set.Finite.of_injOn (f := fun L : Submodule (Ô E) (ι → 𝔸f E) ↦ U.mkQ '' L) ?_ ?_
     h_finite.finite_subsets
   · rintro _ ⟨x, hx : Y.HasLatticeBounds q.val k x, rfl⟩

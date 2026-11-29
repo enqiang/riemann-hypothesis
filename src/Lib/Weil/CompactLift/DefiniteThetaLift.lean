@@ -7,9 +7,9 @@ public import Lib.Weil.Lift
 import Lib.Adelic.AutomorphicForms.AutomorphicAsAlgebraic
 import Lib.Adelic.Reduction.DefiniteClassSums
 import Lib.DiscreteSeries.FlenstedJensen.PsiKTypes
+import Lib.DiscreteSeries.Holomorphic.MaximalCompactMinors
 import Lib.DiscreteSeries.Theta.FockJointHarmonics
 import Lib.GLn.SchurModule.WeylKernel
-import Lib.Shimura.Uniformisation.HolomorphicFamilies
 
 /-!
 # Theta lifts between definite unitary groups and algebraic lifts by jets
@@ -173,8 +173,7 @@ lemma New.exists_smul_schurCoeffPoly_eq_jointHarmonic {E : Type} [Field E] [CMTy
   -- `M w p` is the block of variables on the first `p` rows and columns, ordered by decreasing
   -- `l' w` and `l w`.
   let M (w : InfinitePlace E) (p : ℕ) : Matrix (Fin p) (Fin p) (MvPolynomial (n' × n) ℂ) :=
-    of fun i j ↦ ∑ a : n', ∑ c : n,
-      if decreasingPosition (l' w) a = i ∧ decreasingPosition (l w) c = j then X (a, c) else 0
+    staircaseBlock (1 : n → ℤˣ) (decreasingPosition (l w)) (l' w) 1 p
   -- The staircase product of the minors is a joint harmonic, so by uniqueness the chosen joint
   -- harmonic at `w` is a multiple of it.
   have h_stair (w : InfinitePlace E) : ∃ u : ℂ, jointHarmonicAt ea eb l l' 1 1 w =
@@ -183,19 +182,8 @@ lemma New.exists_smul_schurCoeffPoly_eq_jointHarmonic {E : Type} [Field E] [CMTy
       (ν := HCParam.lowestKType (ε := 1) (l' w)) (o := decreasingPosition (l w))
       (hl w).1 (hl' w).1 (by simp [decreasingPosition]) _ (h_cols w) (by simp)
       (by simp [hl'.lowestKType_eq, diagramWeight_apply, vacuumWeight])
-    have h_M (p : Fin (card n')) :
-        staircaseBlock (1 : n → ℤˣ) (decreasingPosition (l w)) (l' w) 1 p = M w p := by
-      ext i j
-      simp only [staircaseBlock, M, of_apply, Units.val_one, one_smul, Pi.one_apply, true_and]
-    have h_prod : (∏ η : ℤˣ, ∏ p : Fin (card n'),
-        (staircaseBlock (1 : n → ℤˣ) (decreasingPosition (l w)) (l' w) η p).det ^
-          (Pi.single 1 (κ w) : ℤˣ → ℕ → ℕ) η p) =
-        ∏ p : Fin (card n'), (M w p).det ^ κ w p := by
-      rw [Fintype.prod_eq_single (1 : ℤˣ) fun η hη ↦ prod_eq_one fun p _ ↦ by
-        rw [Pi.single_eq_of_ne hη, Pi.zero_apply, pow_zero]]
-      refine prod_congr rfl fun p _ ↦ ?_
-      rw [Pi.single_eq_same, h_M p]
-    rw [← h_prod]
+    rw [Fintype.prod_eq_single (1 : ℤˣ) fun η hη ↦ prod_eq_one fun p _ ↦ by
+      rw [Pi.single_eq_of_ne hη, Pi.zero_apply, pow_zero], Pi.single_eq_same] at h_highest
     exact (h_match w).unique
       (isJointHarmonic_jointHarmonicAt (h_match w)).isJointHighest.isPreJointHarmonic
       h_highest.isPreJointHarmonic
@@ -218,7 +206,8 @@ lemma New.exists_smul_schurCoeffPoly_eq_jointHarmonic {E : Type} [Field E] [CMTy
       RingHom.map_det]
     congr 2
     ext i j
-    simp only [M, y, RingHom.mapMatrix_apply, AlgHom.mapMatrix_apply, Matrix.map_apply,
+    simp only [M, staircaseBlock, Units.val_one, one_smul, Pi.one_apply, true_and, y,
+      RingHom.mapMatrix_apply, AlgHom.mapMatrix_apply, Matrix.map_apply,
       Matrix.transpose_apply, of_apply, Function.comp_apply, rowSubst, aeval_X, map_sum, eval_X,
       smul_eq_C_mul, map_mul, eval_C, permArray, Fin.val_castLE, sum_mul, mul_ite, mul_one,
       mul_zero, apply_ite (eval _), map_zero, ite_and]
@@ -336,7 +325,7 @@ lemma integral_theta_mul_algFormCoeff_add [DecidableEq n'] [DecidableEq n] (a b 
     ((pairThetaKer _ _ a b).integrable_theta_mul (h_rapid t) v h)]
   refine integral_congr_ae (.of_forall fun g ↦ ?_)
   simp only [algFormCoeff, LinearMap.pi_apply, LinearMap.comp_apply, LinearMap.add_apply, mul_add]
- 
+
 /-- Let `(κ, e)` go up from rank `n > 0` to rank `n' > 0` along `eb`, let `a o n` and `a o n'` be
 characters at the ranks `n` and `n'` of weights `ea` and `eb` (with residue-field characters `ψ o`,
 `ψ' o` at the finite places), let `c ≠ 0` and let `K` be a level. Then the lifts of the kernels of
@@ -382,11 +371,8 @@ lemma isThetaLift_thetaKernel [Nonempty n] [Nonempty n'] [DecidableEq n'] [Decid
     obtain ⟨α, hα⟩ := h_edge.exists_lift_eq_realConv
       (realPairWeil ea eb (x, 1) (Fock.polyVector _ P))
       ⟨_, by
-        have h_mem {m : Type} [Fintype m] [DecidableEq m] (M : Matrix m m ℂ) :
-            M ∈ blockDiagAlg (1 : m → ℤˣ) := by
-          simp [blockDiagAlg, Subalgebra.mem_centralizer_iff]
-        rw [realPairWeil_polyVector (hx := fun _ ↦ h_mem _) (hy := fun _ ↦ h_mem _),
-          ← LinearMap.map_smul]⟩
+        rw [realPairWeil_polyVector (hx := fun _ ↦ mem_blockDiagAlg_one)
+          (hy := fun _ ↦ mem_blockDiagAlg_one), ← LinearMap.map_smul]⟩
     let T (u : GInf E (1 : n' → ℤˣ)) : (WeylIndex n' κ → ℂ) →L[ℂ] ℂ :=
       .mk ((α u * (β / stdLevelIndex K)) •
         gramForm (highestVector κ l') ∘ₗ conjWeylRep κ ea (s := 1) u⁻¹)
@@ -441,10 +427,8 @@ lemma isThetaLift_thetaKernel [Nonempty n] [Nonempty n'] [DecidableEq n'] [Decid
   | smul r t _ ht =>
     obtain ⟨t', ht'⟩ := ht
     -- The integral is linear in `t` and the coefficient of the lift is linear in `t'`.
-    refine ⟨r • t', fun o Φ φ h ↦ ?_⟩
-    refine (?_ : _ = r * _).trans (congrArg (r * ·) (ht' o Φ φ h))
+    refine ⟨r • t', fun o Φ φ h ↦ .trans ?_ congr(r * $(ht' o Φ φ h))⟩
     rw [← integral_const_mul]
-    refine integral_congr_ae (.of_forall fun g ↦ ?_)
     simp only [algFormCoeff, LinearMap.pi_apply, LinearMap.comp_apply, LinearMap.smul_apply,
       smul_eq_mul, mul_left_comm _ r]
 

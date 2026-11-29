@@ -512,6 +512,29 @@ private lemma intAction_realEquiv (Y : PeriodMap D g ℓ V) (c : 𝓞 E) (w : Re
     Y.intAction c (Y.realEquiv w) = Y.realEquiv (cmEmbedding c.val • w) := by
   rw [intAction_apply, ContinuousLinearEquiv.symm_apply_apply]
 
+/-- Shows that `Y.intAction c` preserves the uniformisation lattice of a torus model. -/
+private lemma intAction_mem_lattice (m : y.TorusModel Y) (c : 𝓞 E) :
+    ∀ l ∈ m.uniformisation.lattice, Y.intAction c l ∈ m.uniformisation.lattice := by
+  simpa [m.lattice_eq] using Y.intAction_mem_periodLattice c
+
+/-- Shows that `m.θ` pulled back along `Y.intAction c` gives theta coordinates for the
+pulled-back line bundle along `(c • 𝟙 y.groupScheme).left`. -/
+private lemma pull_hasThetaCoords_intAction (m : y.TorusModel Y) (c : 𝓞 E) :
+    HasThetaCoords m.uniformisation.lattice (atGeneric m.uniformisation.expMap)
+      (y.lineBundle.pull (c • 𝟙 y.groupScheme).left)
+      (Y.automorphyForm.pullForm (Y.intAction c)) (m.χ ∘ Y.intAction c)
+      (m.θ ∘ Y.intAction c) := by
+  -- `Y.intAction c` lifts the action of `c` on `y.groupScheme`, read at the generic point.
+  have h_generic (v : V) :
+      atGeneric m.uniformisation.expMap (Y.intAction c v) =
+        atGeneric m.uniformisation.expMap v ≫ (c • 𝟙 y.groupScheme).left := by
+    obtain ⟨w, rfl⟩ := Y.realEquiv.surjective v
+    have h_eq : m.uniformisation.expMap (Y.intAction c (Y.realEquiv w)) =
+        m.uniformisation.expMap (Y.realEquiv w) ≫ (c • 𝟙 y.groupScheme) := by
+      rw [intAction_realEquiv, m.equivariant, ModuleObj.comp_smul, Category.comp_id]
+    rw [atGeneric, atGeneric, ← Over.comp_left, Category.assoc, h_eq]
+  exact m.hasThetaCoords.pull (Y.intAction c) h_generic (intAction_mem_lattice m c)
+
 /-- Let `m` model the object `y` on the torus of the polarised period map `Y`. On the period lattice
 `m.uniformisation.lattice`, the multiplier `m.χ` of the theta coordinates is χ(l) = exp(πi·e(βl,
 l)). Here e is the Riemann form of B = `Y.automorphyForm`, and β = `D.β` ∈ `𝓞 E` acts on V through
@@ -522,22 +545,13 @@ lemma multiplier_eq_canonicalMultiplier (l : V) (hl : l ∈ m.uniformisation.lat
   -- at the identity of `y.groupScheme`), so their multipliers agree: `χ(l)² χ(βl) = χ(l + βl)`. The
   -- cocycle rule expands the right side as `χ(l) χ(βl) exp(πi e(βl, l))`; cancel `χ(l) χ(βl)`.
   let F : 𝓞 E →+* V →L[ℂ] V := Y.intAction
-  have hF (c : 𝓞 E) : ∀ l ∈ m.uniformisation.lattice, F c l ∈ m.uniformisation.lattice := by
-    simpa [m.lattice_eq] using Y.intAction_mem_periodLattice c
-  -- `F c` lifts the action of `c` on `y.groupScheme`, read at the generic point.
-  have h_generic (c : 𝓞 E) (v : V) :
-      atGeneric m.uniformisation.expMap (F c v) =
-        atGeneric m.uniformisation.expMap v ≫ (c • 𝟙 y.groupScheme).left := by
-    obtain ⟨w, rfl⟩ := Y.realEquiv.surjective v
-    have h_eq : m.uniformisation.expMap (F c (Y.realEquiv w)) =
-        m.uniformisation.expMap (Y.realEquiv w) ≫ (c • 𝟙 y.groupScheme) := by
-      rw [intAction_realEquiv, m.equivariant, ModuleObj.comp_smul, Category.comp_id]
-    rw [atGeneric, atGeneric, ← Over.comp_left, Category.assoc, h_eq]
+  have hF_mem : ∀ l ∈ m.uniformisation.lattice, F D.β l ∈ m.uniformisation.lattice :=
+    intAction_mem_lattice m D.β
   have h_pull (c : 𝓞 E) : HasThetaCoords m.uniformisation.lattice
     (atGeneric m.uniformisation.expMap)
       (y.lineBundle.pull (c • 𝟙 y.groupScheme).left) (Y.automorphyForm.pullForm (F c)) (m.χ ∘ F c)
         (m.θ ∘ F c) :=
-    m.hasThetaCoords.pull (F c) (h_generic c) (hF c)
+    pull_hasThetaCoords_intAction m c
   have h_cls :
       ((y.lineBundle.mul y.lineBundle).mul
           (y.lineBundle.pull (D.β • 𝟙 y.groupScheme).left)).picClass =
@@ -554,10 +568,10 @@ lemma multiplier_eq_canonicalMultiplier (l : V) (hl : l ∈ m.uniformisation.lat
   have h_add : m.χ (F (D.β + 1) l) = m.χ l * m.χ (F D.β l) * canonicalMultiplier Y.automorphyForm
     (F D.β) l := by
     simpa [F, add_comm l, canonicalMultiplier] using
-      m.hasThetaCoords.isAppellHumbert.semicharacter l hl _ (hF D.β l hl)
+      m.hasThetaCoords.isAppellHumbert.semicharacter l hl _ (hF_mem l hl)
   have h_ne : m.χ l * m.χ (F D.β l) ≠ 0 :=
     mul_ne_zero (m.hasThetaCoords.isAppellHumbert.ne_zero hl)
-      (m.hasThetaCoords.isAppellHumbert.ne_zero (hF D.β l hl))
+      (m.hasThetaCoords.isAppellHumbert.ne_zero (hF_mem l hl))
   have h_eq :
       m.χ l * m.χ (F D.β l) * m.χ l =
         m.χ l * m.χ (F D.β l) * canonicalMultiplier Y.automorphyForm (F D.β) l := by

@@ -4,6 +4,7 @@ import Mathlib.Algebra.Module.StablyFree.Basic
 import Mathlib.GroupTheory.FiniteAbelian.Basic
 import Mathlib.Topology.Algebra.Group.OpenMapping
 import Mathlib.Topology.Baire.LocallyCompactRegular
+import TauCeti.NumberTheory.NumberField.Global.Places.PowerClasses
 import TauCeti.Topology.Algebra.Group.Units
 public import Lib.ClassField.GaloisCohomology.TateIndexFormula
 public import Lib.ClassField.Local.ArtinMap
@@ -12,10 +13,11 @@ import Lib.ClassField.Global.AlbertBrauerHasseNoether
 import Lib.ClassField.Global.ArtinMap
 import Lib.ClassField.Global.ArtinReciprocity
 import Lib.ClassField.Global.NormTheorems
-import Lib.ClassField.LocalDuality.KummerFiniteness
 import Lib.ClassField.Places.LocalFields
 import Lib.ClassField.Places.TameInertia
+import Lib.General.Groups.IndexOfProduct
 import Lib.General.NumberTheory.SUnitsAndClassNumber
+import TauCeti.RingTheory.DedekindDomain.SInteger.Power
 
 /-!
 # Kummer characters, power indices and the existence theorem for totally complex fields
@@ -30,6 +32,7 @@ unity; otherwise it passes to a cyclic extension of `K` inside `K(μ_n)` and com
 
 * `New.exists_comp_artinMap`: the existence theorem.
 * `New.exists_kummer_chars`: Kummer characters, and the ideles killed by those of the `S`-units.
+* `New.index_idelesPowAt_eq_prod`: the index factors into the indices at the prescribed places.
 * `New.index_pow_local_le`, `New.index_idelesPowAt_ne_zero_and_le`: bounds on the index of local
   `n`-th powers.
 * `New.QZChar.eq_zero_of_unramified_off`, `New.sum_ord_smul_frob_eq_zero`: consequences of the
@@ -56,7 +59,7 @@ Known; see `Lib.ClassField.Global.AlbertBrauerHasseNoether` for sources.
 namespace New
 
 open NumberField QuotientGroup Subgroup Set QZChar Cohomology Function QZ DiscreteUnits NeZero
-  Module Nat Pi Fact
+  Module Nat Pi Fact TauCeti.GlobalNumberFields
 
 attribute [local instance low] Fintype.ofFinite
 
@@ -118,61 +121,57 @@ where `a` is the multiplicity of `v` in the ideal `(n)`; that is, at most `n ^ 2
 lemma index_pow_local_le (v : FinPlace K) :
     let i := (powMonoidHom n : (LocField v)ˣ →* (LocField v)ˣ).range.index
     i ≠ 0 ∧ i ≤ n ^ 2 * (v.asIdeal ^ multiplicity v.asIdeal (Ideal.span {(n : 𝓞 K)})).absNorm := by
-  -- View `K_v` as a local field inside `ℚ̄_p`, with integers `O`. The index of the `n`-th powers is
-  -- `n * #(O / n)` times the number of `n`-th roots of unity, which is at most `n`
-  -- (`cokerKerIndex_local_units`).
-  let algebra_K_Ω : Algebra K Ω := (Ω.fieldEmb K).toAlgebra
-  obtain ⟨p, hp_prime, h_alg, _j, ⟨hF⟩⟩ : ∃ (p : ℕ) (_ : Fact p.Prime)
-      (_ : Algebra (LocField v) (PadicAlgCl p)) (j : Ω →+* PadicAlgCl p),
-      Nonempty (IsCompletionEmb v p Gal(Ω/K) (placeOver v) j) :=
-    v.isPlaceOver_placeOver.exists_isCompletionEmb Gal(Ω/K)
-  set a : ℕ := multiplicity v.asIdeal (Ideal.span {(n : 𝓞 K)})
-  -- `n` has the valuation of `π ^ a` for a uniformiser `π`, so `#(O / n) = q ^ a = N(v ^ a)`.
-  have h_val :
-      (intQpBar p).valuation
-          (algebraMap (LocField v) (PadicAlgCl p)
-            ((n : valRingBelow (LocField v) (intQpBar p)) : LocField v)) =
-        (intQpBar p).valuation
-          (algebraMap (LocField v) (PadicAlgCl p) (uniformizer v : LocField v)) ^ a := by
-    -- The valuation of `ℚ̄_p` restricts to one on `K_v` with the same valuation ring as `v`.
-    have h_equiv : ((intQpBar p).valuation.comap (algebraMap (LocField v) (PadicAlgCl p))).IsEquiv
-        (Valued.v : Valuation (LocField v) _) :=
-      (Valuation.isEquiv_iff_valuationSubring _ _).mpr hF.valRingBelow_eq
-    rw [← map_pow, ← map_pow, ← Valuation.comap_apply, ← Valuation.comap_apply, h_equiv.eq_iff]
-    simpa [v.intValuation_eq_exp_neg_multiplicity, NeZero.ne n] using
-      v_algebraMap_eq_intValuation (w := v) n
-  have h_card :
-      (v.asIdeal ^ a).absNorm =
-        Nat.card (valRingBelow (LocField v) (intQpBar p) ⧸
-          Ideal.span {(n : valRingBelow (LocField v) (intQpBar p))}) := by
-    rw [map_pow, ← FinPlace.q, ← hF.residueCard_eq,
-      (hF.isUniformizer_iff.2 (v_uniformizer v)).card_quotient_span_eq_pow hF.toIsLocalGalois _
-        h_val]
-  rw [h_card, sq, mul_right_comm]
+  -- By Tau Ceti's local power-class formula, `[K_v^× : K_v^× ^ n] * ‖n‖_v = n * #μ_n(K_v)`.
+  -- Since `‖n‖_v = N(v ^ a)⁻¹` and `#μ_n(K_v) ≤ n`, the index is `n * #μ_n(K_v) * N(v ^ a)`,
+  -- which is nonzero and at most `n ^ 2 * N(v ^ a)`.
   intro i
-  -- `[K_v^× : K_v^× ^ n] = n * #(O / n) * #μ_n(K_v)`, and `#μ_n(K_v) ≤ n`.
-  obtain ⟨h_index_ne, h_index_eq⟩ :
-      i ≠ 0 ∧
-        i = n * Nat.card (valRingBelow (LocField v) (intQpBar p) ⧸
-            Ideal.span {(n : valRingBelow (LocField v) (intQpBar p))}) *
-          Nat.card (powMonoidHom n : (LocField v)ˣ →* (LocField v)ˣ).ker :=
-    index_range_pow_eq
-      (mod_cast cokerKerIndex_local_units hF.toIsLocalGalois n (AddEquiv.refl _))
-  have h_roots_le :
-      Nat.card (powMonoidHom n : (LocField v)ˣ →* (LocField v)ˣ).ker ≤ n :=
+  set a : ℕ := multiplicity v.asIdeal (Ideal.span {(n : 𝓞 K)})
+  -- Express the normalized absolute value `‖n‖_v` as the inverse of `N(v ^ a)`.
+  have h_abs : normalizedAbsValue (.inl v) (n : K) = ((v.asIdeal ^ a).absNorm : ℝ)⁻¹ := by
+    simpa [a, map_pow, zpow_neg, zpow_natCast] using
+      normalizedAbsValue_inl_algebraMap_eq_absNorm_zpow v (n : 𝓞 K) (NeZero.ne _)
+  -- Combine with `card_powerClasses_adicCompletion_mul_normalizedAbsValue` for the exact index.
+  have h_index_eq : i = n * Nat.card (rootsOfUnity n (LocField v)) * (v.asIdeal ^ a).absNorm := by
+    have h_card := v.card_powerClasses_adicCompletion_mul_normalizedAbsValue (NeZero.ne n)
+    rw [← index_eq_card, h_abs, mul_inv_eq_iff_eq_mul₀] at h_card
+    · exact_mod_cast h_card
+    · simp [v.ne_bot]
+  -- Bound `#μ_n(K_v) ≤ n` by `card_rootsOfUnity`, and use that `(K_v^×)ⁿ` has finite index.
+  have h_roots_le : Nat.card (rootsOfUnity n (LocField v)) ≤ n :=
     card_rootsOfUnity (LocField v) n
-  exact ⟨h_index_ne, h_index_eq.trans_le (mul_right_mono h_roots_le)⟩
+  refine ⟨FiniteIndex.index_ne_zero, ?_⟩
+  rw [h_index_eq, sq]
+  gcongr
+
+omit [NeZero n] in
+/-- At finitely many places, local power conditions are independent: the index of their
+intersection is the product of the local power indices. -/
+lemma index_idelesPowAt_eq_prod [Fintype S] :
+    (idelesPowAt S n).index = ∏ v : S, (powMonoidHom n : (LocField v.val)ˣ →* _).range.index := by
+  classical
+  let eval : (𝔸f K)ˣ →* ∀ v : S, (LocField v.val)ˣ :=
+    MonoidHom.pi fun v ↦ ideleAt v.val
+  have h_surj : Function.Surjective eval := by
+    intro x
+    -- Extend the prescribed components by one outside `S` and take their finite product.
+    let component (v : FinPlace K) : (LocField v)ˣ := if hv : v ∈ S then x ⟨v, hv⟩ else 1
+    refine ⟨∏ v ∈ S.toFinset, locIdele v (component v), funext fun v ↦ ?_⟩
+    change ideleAt v.val _ = x v
+    rw [ideleAt_prod_locIdele]
+    simp [component, v.property]
+  let H (v : S) : Subgroup (LocField v.val)ˣ := (powMonoidHom n).range
+  have h_pow : idelesPowAt S n = (Subgroup.pi Set.univ H).comap eval := by
+    ext x
+    simp [idelesPowAt, Subgroup.mem_pi, eval, H]
+  rw [h_pow, index_comap_of_surjective _ h_surj, Seesaw.index_pi_univ]
 
 /-- For `n ≠ 0` and a finite set `S` of finite places of `K`, the ideles that are `n`-th powers at
 the places of `S` have finite index, at most `n ^ (2 |S| + [K : ℚ])`. -/
 lemma index_idelesPowAt_ne_zero_and_le [Fintype S] :
     (idelesPowAt S n).index ≠ 0 ∧
       (idelesPowAt S n).index ≤ n ^ (2 * S.ncard + finrank ℚ K) := by
-  have h_index_comap (v : FinPlace K) (H : Subgroup (LocField v)ˣ) :
-      (H.comap (ideleAt v)).index = H.index :=
-    index_comap_of_surjective _ fun x ↦ ⟨locIdele v x, ideleAt_locIdele v x⟩
-  refine ⟨index_iInf_ne_zero fun v ↦
-    (h_index_comap v.val _).trans_ne (index_pow_local_le n v.val).left, ?_⟩
+  rw [index_idelesPowAt_eq_prod]
+  refine ⟨Finset.prod_ne_zero_iff.mpr fun v _ ↦ (index_pow_local_le n v.val).left, ?_⟩
   -- Multiply the bounds `n ^ 2 * N(v-part of (n))` of `index_pow_local_le`. The `v`-parts of
   -- `(n)` are coprime, so their product divides `(n)`, of norm `n ^ [K : ℚ]`.
   have h_dvd : ∏ v : S, v.val.asIdeal ^ multiplicity v.val.asIdeal (Ideal.span {(n : 𝓞 K)}) ∣
@@ -182,10 +181,10 @@ lemma index_idelesPowAt_ne_zero_and_le [Fintype S] :
       fun v ↦ pow_multiplicity_dvd v.val.asIdeal _
   have h_norm : (Ideal.span {(n : 𝓞 K)}).absNorm = n ^ finrank ℚ K := by
     rw [Ideal.absNorm_span_natCast, RingOfIntegers.rank]
-  calc (idelesPowAt S n).index
+  calc (∏ v : S, (powMonoidHom n : (LocField v.val)ˣ →* _).range.index)
       ≤ ∏ v : S, n ^ 2 *
-          (v.val.asIdeal ^ multiplicity v.val.asIdeal (Ideal.span {(n : 𝓞 K)})).absNorm := by
-        grw [index_iInf_le, (h_index_comap _ _).le, (index_pow_local_le n _).right]
+          (v.val.asIdeal ^ multiplicity v.val.asIdeal (Ideal.span {(n : 𝓞 K)})).absNorm :=
+        Finset.prod_le_prod fun v _ ↦ (index_pow_local_le n v.val).right
     _ = (n ^ 2) ^ S.ncard * (∏ v : S,
           v.val.asIdeal ^ multiplicity v.val.asIdeal (Ideal.span {(n : 𝓞 K)})).absNorm := by
         simp [Finset.prod_mul_distrib]
@@ -509,9 +508,8 @@ private lemma exists_unit_pow_eq_of_nsmul_eq_ofBase {S : Set (FinPlace K)} {u : 
   have h_nsmul : n • x = Additive.ofMul (u : Kˣ) :=
     (ofBase_bijective (K := K) Γ).injective ((map_nsmul (ofBase Γ Ω) n x).trans hy)
   have hx_pow : x.toMul ^ n = (u : Kˣ) := by rw [← toMul_nsmul, h_nsmul, toMul_ofMul]
-  -- `x` is a unit outside `S`, as its `n`-th power is.
-  have hx_unit (v : FinPlace K) (hv : v ∉ S) : v.valuation K (x.toMul : K) = 1 := by
-    simpa [← hx_pow, NeZero.ne n] using S.unit_valuation_eq_one K u hv
+  have hx_unit : x.toMul ∈ S.unit K :=
+    (S.pow_mem_unit_iff K (NeZero.ne n)).1 (hx_pow.symm ▸ u.property)
   exact ⟨⟨x.toMul, hx_unit⟩, rfl, Subtype.ext hx_pow⟩
 
 /-- Let `Γ`, the Galois group of `Ω/K` for the fixed algebraic closure `Ω` of `ℚ`, fix the `n`-th
@@ -520,27 +518,20 @@ roots of unity among the `S`-units. -/
 private lemma dvd_natCard_ker_powMonoidHom_of_cyclotomicCharMod_eq_one
     (h_fix : ∀ g : Γ, cyclotomicCharMod Ω n g = 1) (S : Set (FinPlace K)) :
     n ∣ Nat.card (powMonoidHom n : S.unit K →* S.unit K).ker := by
-  -- The root of unity `ζ` of order `n` chosen in `rootPowHom` is `Γ`-invariant, so it is an
-  -- `S`-unit `x` with `x ^ n = 1`. The order of the group of such `x` kills `x`, hence `ζ`.
+  -- The primitive root chosen in `Ω` descends to `K`. TauCeti counts the torsion among the S-units.
   set ζ : DiscreteUnits Ω := (rootPowHom Ω n).val 1
   have hζ : IsPrimitiveRoot ζ.toMul n := isPrimitiveRoot_rootPowHom_one Ω n
   have hζ_nsmul : n • ζ = 0 := ((rootPowHom Ω n).property.right ζ).mp ⟨1, rfl⟩
   have hζ_inv : ζ ∈ (unitsRep : Representation ℤ Γ (DiscreteUnits Ω)).invariants :=
     (Representation.mem_invariants _ ζ).mpr fun g ↦
       cyclotomicCharMod_eq_one_iff.mp (h_fix g) ζ hζ_nsmul
-  have hζ_root : n • (⟨ζ, hζ_inv⟩ : (unitsRep : Representation ℤ Γ (DiscreteUnits Ω)).invariants) =
-      ofBase Γ Ω (Additive.ofMul ((1 : S.unit K) : Kˣ)) :=
-    Subtype.ext (by simp [hζ_nsmul])
-  obtain ⟨x, hx_eq, hx_pow⟩ := exists_unit_pow_eq_of_nsmul_eq_ofBase hζ_root
-  set c : ℕ := Nat.card (powMonoidHom n : S.unit K →* S.unit K).ker
-  have hx_ker : x ∈ (powMonoidHom n : S.unit K →* S.unit K).ker := MonoidHom.mem_ker.mpr hx_pow
-  have hx_card : ((x : Kˣ) : K) ^ c = 1 := by
-    simpa [c] using congrArg (fun z ↦ (((z.val : S.unit K) : Kˣ) : K))
-      (pow_card_eq_one' (x := (⟨x, hx_ker⟩ : (powMonoidHom n : S.unit K →* S.unit K).ker)))
-  have hζ_val : (ζ.toMul : Ω) = algebraMap K Ω ((x : Kˣ) : K) := by
-    simpa using congrArg (fun z ↦ ((Subtype.val z).toMul : Ω)) hx_eq.symm
-  refine hζ.dvd_of_pow_eq_one c (Units.ext ?_)
-  rw [Units.val_pow_eq_pow_val, hζ_val, ← map_pow, hx_card, map_one, Units.val_one]
+  obtain ⟨x, hx⟩ := (ofBase_bijective (K := K) Γ).surjective ⟨ζ, hζ_inv⟩
+  let f := Units.map (algebraMap K Ω).toMonoidHom
+  have hζ_eq : f x.toMul = ζ.toMul := Units.ext (by
+    simpa [f] using congrArg (fun z ↦ ((Subtype.val z).toMul : Ω)) hx)
+  have h_x : IsPrimitiveRoot x.toMul n :=
+    (hζ_eq.symm ▸ hζ).of_map_of_injective (Units.map_injective (algebraMap K Ω).injective)
+  rw [Set.natCard_ker_powMonoidHom_unit, h_x.card_rootsOfUnity']
 
 /-- Let `Γ`, the Galois group of `Ω/K` for the algebraic closure `Ω` of `ℚ`, fix the `n`-th roots of
 unity and let `S` be a set of finite places of `K`. An `S`-unit `u` whose Kummer character vanishes
@@ -948,10 +939,10 @@ private lemma index_map_artinMap_dvd_classNumber_mul_index (m : ℕ) :
   -- `A ⊔ idelesUnitOff S` contains the kernel of the map `c` to the class group, which is
   -- generated by the principal ideles and the ideles that are units everywhere.
   have h_class : (A ⊔ idelesUnitOff S).index ∣ classNumber K := by
-    obtain ⟨c, hc⟩ : ∃ c : (𝔸f K)ˣ →* ClassGroup (𝓞 K),
-        c.ker = principalIdele.range ⊔ idelesUnitOff ∅ := exists_idele_classGroup_hom
+    let c := finIdeleClassGroup (K := K)
     have h_ker_le : c.ker ≤ A ⊔ idelesUnitOff S :=
-      hc.trans_le (sup_le_sup le_sup_left (idelesUnitOff_mono (Set.empty_subset S)))
+      ker_finIdeleClassGroup.trans_le
+        (sup_le_sup le_sup_left (idelesUnitOff_mono (Set.empty_subset S)))
     calc (A ⊔ idelesUnitOff S).index ∣ c.ker.index := index_dvd_of_le h_ker_le
       _ = Nat.card c.range := index_ker c
       _ ∣ Nat.card (ClassGroup (𝓞 K)) := card_subgroup_dvd_card c.range

@@ -92,6 +92,11 @@ instance Shape.besselGraphMeasure_finiteOnCompacts :
     IsFiniteMeasureOnCompacts 𝔰.besselGraphMeasure :=
   Measure.IsFiniteMeasureOnCompacts.map _ 𝔰.besselGraphChart
 
+/-- The measure `du dh` on `R` (`besselGraphMeasure`) is s-finite. -/
+instance Shape.besselGraphMeasure_sFinite : SFinite 𝔰.besselGraphMeasure := by
+  unfold Shape.besselGraphMeasure
+  infer_instance
+
 /-- The measure `du dh` on `R` (`besselGraphMeasure`) is invariant under right multiplication. -/
 instance Shape.besselGraphMeasure_isMulRightInvariant :
     𝔰.besselGraphMeasure.IsMulRightInvariant := by
@@ -135,15 +140,15 @@ namespace DiscreteSeries
 
 variable {𝔰}
 
--- Keeps definitional checks from unfolding the finite sums.
-seal Finset.sum in
 /-- For `s = (g, h)` in `R = besselGraph`, the element `g` lies in the Bessel subgroup
 `besselS`. -/
 @[simp]
 lemma besselGraph_fst_mem_besselS (s : 𝔰.besselGraph) :
     (s : 𝔰.G₁ × U (1 : Matrix 𝔰.κ 𝔰.κ ℂ)).1 ∈ besselS := by
   obtain ⟨⟨g, h⟩, h_mem⟩ := s
-  have h_unipotent : g * (embedH h)⁻¹ ∈ besselU := Shape.mem_besselGraph_iff_mul_inv_mem.1 h_mem
+  have h_unipotent : g * (embedH h)⁻¹ ∈ besselU :=
+    -- `(… :)`: matching this against `∈ besselU` would unfold `Finset.sum`
+    (Shape.mem_besselGraph_iff_mul_inv_mem.1 h_mem :)
   exact mem_besselS.2 ⟨g * (embedH h)⁻¹, h_unipotent, embedH h, toBesselH_mem h, by simp⟩
 
 variable {ε : 𝔰.BesselIndex → ℤˣ} [SignFrame 𝔰.J₁ ε] {I : Type*} [Fintype I] [DecidableEq I]

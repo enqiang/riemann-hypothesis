@@ -175,6 +175,20 @@ lemma New.Rows.exists_unitary_mul_triangular_of_pos {n : Type} [Fintype n] [Deci
   have c_diag : c k k = Real.exp (-L k / 2) := by simp [c, r, (p_pos _).ne']
   rw [c_tri.inv_apply_diag o_inj, c_diag, ← Complex.ofReal_inv, ← Real.exp_neg, neg_div, neg_neg]
 
+/-- A zero-sum weighted sum bounded by `A - c` on the `+1` signs and `A` on the `-1` signs is at
+most `-c` times the sum of weights on the `+1` signs. -/
+private lemma New.Rows.sum_mul_le_of_split {n : Type} [Fintype n] {s : n → ℤˣ} {u : n → ℤ}
+    {L : n → ℝ} {A c : ℝ} (sum_L : ∑ k : n, L k = 0)
+    (h_pos : ∀ k : n, s k = 1 → L k * u k ≤ L k * (A - c))
+    (h_neg : ∀ k : n, s k = -1 → L k * u k ≤ L k * A) :
+    ∑ k : n, L k * u k ≤ -(c * ∑ k : n with s k = 1, L k) := by
+  have term_le (k : n) : L k * u k ≤ L k * A - c * if s k = 1 then L k else 0 := by
+    obtain hk | hk := Int.units_eq_one_or (s k)
+    · simpa [hk, mul_sub, mul_comm c] using h_pos k hk
+    · simpa [hk] using h_neg k hk
+  refine (sum_le_sum fun k _ ↦ term_le k).trans_eq ?_
+  rw [sum_sub_distrib, ← sum_mul, sum_L, ← mul_sum, ← sum_filter, zero_mul, zero_sub]
+
 /-- If the real numbers `L k` sum to `0` and have the signs `s k`, and the integer vector `u` has
 gap `1` for `s`, then `∑ L k * u k` is at most minus the sum of `L k` over the signs `+1`. -/
 lemma New.Rows.sum_mul_le_of_sign_mul_nonneg {n : Type} [Fintype n] [Nonempty n] {s : n → ℤˣ}
@@ -182,15 +196,13 @@ lemma New.Rows.sum_mul_le_of_sign_mul_nonneg {n : Type} [Fintype n] [Nonempty n]
     (h_sign : ∀ k : n, 0 ≤ (s k : ℝ) * L k) :
     ∑ k : n, L k * u k ≤ -∑ k : n with s k = 1, L k := by
   obtain ⟨A, hA_pos, hA_neg⟩ := exists_int_separating hu
-  have term_le (k : n) : L k * u k ≤ L k * A - if s k = 1 then L k else 0 := by
-    obtain hk | hk := Int.units_eq_one_or (s k)
-    · have h_le : (u k : ℝ) + 1 ≤ A := mod_cast hA_pos k hk
-      simp only [hk, ite_true]
-      nlinarith [show 0 ≤ L k by simpa [hk] using h_sign k]
-    · have h_nonpos : L k ≤ 0 := by simpa [hk] using h_sign k
-      simpa [hk] using mul_le_mul_of_nonpos_left (mod_cast hA_neg k hk : (A : ℝ) ≤ u k) h_nonpos
-  refine (sum_le_sum fun k _ ↦ term_le k).trans_eq ?_
-  rw [sum_sub_distrib, ← sum_mul, sum_L, ← sum_filter, zero_mul, zero_sub]
+  simpa using sum_mul_le_of_split (A := (A : ℝ)) (c := 1) sum_L
+    (fun k hk ↦ mul_le_mul_of_nonneg_left
+      (by linarith [show (u k : ℝ) + 1 ≤ A from mod_cast hA_pos k hk])
+      (by simpa [hk] using h_sign k))
+    (fun k hk ↦ mul_le_mul_of_nonpos_left
+      (mod_cast hA_neg k hk : (A : ℝ) ≤ u k)
+      (by simpa [hk] using h_sign k))
 
 /-- If the real numbers `L k` sum to `0` and have the signs `-s k`, and the entries of the integer
 vector `u` have absolute value at most `B`, then `∑ L k * u k` is at most `-2 B` times the sum of
@@ -198,16 +210,14 @@ vector `u` have absolute value at most `B`, then `∑ L k * u k` is at most `-2 
 lemma New.Rows.sum_mul_le_of_sign_mul_nonpos {n : Type} [Fintype n] {s : n → ℤˣ} {u : n → ℤ}
     {L : n → ℝ} {B : ℝ} (hB : ∀ k : n, |(u k : ℝ)| ≤ B) (sum_L : ∑ k : n, L k = 0)
     (h_sign : ∀ k : n, (s k : ℝ) * L k ≤ 0) :
-    ∑ k : n, L k * u k ≤ -(2 * B * ∑ k : n with s k = 1, L k) := by
-  have term_le (k : n) : L k * u k ≤ L k * B - 2 * B * if s k = 1 then L k else 0 := by
-    obtain ⟨h_lower, h_upper⟩ := abs_le.1 (hB k)
-    obtain hk | hk := Int.units_eq_one_or (s k)
-    · simp only [hk, ite_true]
-      nlinarith [show L k ≤ 0 by simpa [hk] using h_sign k]
-    · have h_nonneg : 0 ≤ L k := by simpa [hk] using h_sign k
-      simpa [hk] using mul_le_mul_of_nonneg_left h_upper h_nonneg
-  refine (sum_le_sum fun k _ ↦ term_le k).trans_eq ?_
-  rw [sum_sub_distrib, ← sum_mul, sum_L, ← mul_sum, ← sum_filter, zero_mul, zero_sub]
+    ∑ k : n, L k * u k ≤ -(2 * B * ∑ k : n with s k = 1, L k) :=
+  sum_mul_le_of_split (A := B) (c := 2 * B) sum_L
+    (fun k hk ↦ mul_le_mul_of_nonpos_left
+      (by linarith [(abs_le.1 (hB k)).1])
+      (by simpa [hk] using h_sign k))
+    (fun k hk ↦ mul_le_mul_of_nonneg_left
+      (abs_le.1 (hB k)).2
+      (by simpa [hk] using h_sign k))
 
 /-- Let `o` put the signs `1` first and let `x` have total `0` and the signs `s`. If
 `τ ∑ |x l| < 1`, then `1 - τ ∑ (x l, o l < a)` is positive for every `a`. -/
@@ -433,6 +443,51 @@ lemma New.Rows.tendsto_prod_div_sqrt_atImInfty {ι : Type} [Fintype ι] [Nonempt
       (Filter.tendsto_comap.atTop_mul_const (hη i))).const_div_atTop _
   simpa [-prod_div_distrib] using tendsto_finsetProd univ fun i _ ↦ h_tendsto i
 
+/-- Along the complexified one-parameter transvection `x ζ = 1 - a (ζ - i) y y^* J`, a
+weight-`u` holomorphic function `F` invariant under the real transvection `t = x (1 + i)` extends
+to a `1`-periodic holomorphic function `φ ∘ x` on the upper half plane. -/
+private lemma New.Rows.periodic_and_mdifferentiable_transvection {E n : Type} [Field E] [CMType E]
+    [Fintype n] [DecidableEq n] {s : n → ℤˣ} {u : InfinitePlace E → n → ℤ}
+    {F : GInf E s → ℂ} {φ : (InfinitePlace E → Matrix n n ℂ) → ℂ}
+    {a : InfinitePlace E → ℂ} {y : InfinitePlace E → n → ℂ} {t : GInf E s}
+    (iso : ∀ w : InfinitePlace E, star (y w) ⬝ᵥ signMatrix s *ᵥ y w = 0)
+    (t_eq : ∀ w : InfinitePlace E,
+      ((t w : USign s) : Matrix n n ℂ) =
+        1 - a w • vecMulVec (y w) (star (y w)) * signMatrix s)
+    (t_fix : ∀ h : GInf E s, F (t * h) = F h)
+    (h : ℍ → InfinitePlace E → USign s) (b : ℍ → InfinitePlace E → Matrix n n ℂ)
+    (x_eq : ∀ (z : ℍ) w, 1 - (a w * ((z : ℂ) - .I)) • vecMulVec (y w) (star (y w)) *
+      signMatrix s = h z w * b z w)
+    (φ_shift_eq : ∀ z : ℍ,
+      φ (fun w ↦ ((t * h z) w : USign s) * b z w) =
+        (∏ w, diagChar (u w) (b z w)) * F (t * h z))
+    (f_eq : ∀ z : ℍ,
+      φ (fun w ↦ 1 - (a w * ((z : ℂ) - .I)) • vecMulVec (y w) (star (y w)) * signMatrix s) =
+        (∏ w, diagChar (u w) (b z w)) * F (h z))
+    (φ_an : ∀ z : ℍ, AnalyticAt ℂ φ (fun w ↦ (h z w : Matrix n n ℂ) * b z w)) :
+    let x (ζ : ℂ) (w : InfinitePlace E) : Matrix n n ℂ :=
+      1 - (a w * (ζ - .I)) • vecMulVec (y w) (star (y w)) * signMatrix s
+    Periodic ((fun z : ℍ ↦ φ (x z)) ∘ ofComplex) 1 ∧
+      MDifferentiable (modelWithCornersSelf ℂ ℂ) (modelWithCornersSelf ℂ ℂ)
+        (fun z : ℍ ↦ φ (x z)) := by
+  intro x
+  have x_add (ζ : ℂ) (w : InfinitePlace E) : t w * x ζ w = x (ζ + 1) w := by
+    simp only [t_eq, x, transvection_mul _ _ (iso w)]
+    ring_nf
+  refine ⟨UpperHalfPlane.periodic_comp_ofComplex (h := 1) ?_, fun z ↦ ?_⟩
+  · -- periodicity: `x (z + 1) = t * x z`, and `t` leaves `F` unchanged
+    intro z
+    have x_shift : x ((z : ℂ) + 1) = fun w ↦ ((t * h z) w : USign s) * b z w := funext fun w ↦ by
+      rw [← x_add, show x z w = (h z w : Matrix n n ℂ) * b z w from x_eq z w]
+      simp [mul_assoc]
+    simpa only [UpperHalfPlane.coe_vadd, Complex.ofReal_one, add_comm (1 : ℂ), x_shift,
+      φ_shift_eq, t_fix] using (f_eq z).symm
+  · have φ_analytic : AnalyticAt ℂ φ (x z) := by
+      rw [show x z = fun w ↦ (h z w : Matrix n n ℂ) * b z w from funext (x_eq z)]
+      exact φ_an z
+    exact (φ_analytic.differentiableAt.comp _ (by fun_prop)).comp_mdifferentiableAt
+      z.mdifferentiable_coe
+
 /-- The analytic part of `IsPeak.le_firstMinimum`. Let the order `o` put the signs `+1` first. Let
 `F` on the real group `GInf E s` be holomorphic of a weight `u` for `o` (`IsHolOfWeight`: `F` times
 the weight-`u` character of invertible `o`-triangular `b` extends analytically to products `h b`).
@@ -466,9 +521,6 @@ lemma New.Rows.norm_le_of_transvection_invariant {E n : Type} [Field E] [CMType 
   -- `x ζ` is the point `ζ - i` of the one-parameter group, so `1 = x i` and `t = x (1 + i)`
   let x (ζ : ℂ) (w : InfinitePlace E) : Matrix n n ℂ := 1 -
     (a w * (ζ - .I)) • vecMulVec (y w) (star (y w)) * signMatrix s
-  have x_add (ζ : ℂ) (w : InfinitePlace E) : t w * x ζ w = x (ζ + 1) w := by
-    simp only [t_eq, x, transvection_mul _ _ (iso w)]
-    ring_nf
   let η (w : InfinitePlace E) : ℝ := (a w).im * ∑ i, ‖y w i‖ ^ 2
   have η_le (w : InfinitePlace E) : η w ≤ 2⁻¹ := by
     nlinarith [single_le_sum (fun w _ ↦ (η_pos w).le) (mem_univ w), η_pos w]
@@ -500,22 +552,12 @@ lemma New.Rows.norm_le_of_transvection_invariant {E n : Type} [Field E] [CMType 
   have f_zero : IsZeroAtImInfty f := by
     refine squeeze_zero_norm f_le ?_
     simpa using (tendsto_prod_div_sqrt_atImInfty (fun w ↦ (2 * A * η w).exp) η_pos).const_mul C
-  -- periodicity: `x (z + 1) = t * x z`, and `t` leaves `F` unchanged
-  have f_per : Periodic (f ∘ ofComplex) 1 := by
-    intro z
-    by_cases hz : 0 < z.im
-    · let z' : ℍ := ⟨z, hz⟩
-      have x_shift : x (z + 1) = fun w ↦ ((t * h z') w : USign s) * b z' w := funext fun w ↦ by
-        simp [← x_add, x_eq z' w, mul_assoc, z']
-      calc (f ∘ ofComplex) (z + 1) = φ (x (z + 1)) := by simp [f, ofComplex_apply_eq_ite, hz]
-        _ = f z' := by rw [x_shift, φ_eq _ _ (b_tri z'), t_fix, f_eq]
-        _ = (f ∘ ofComplex) z := by simp [ofComplex_apply_eq_ite, hz, z']
-    · simp [hz, ofComplex_apply_eq_ite]
-  have f_hol : MDifferentiable (modelWithCornersSelf ℂ ℂ) (modelWithCornersSelf ℂ ℂ) f := fun z ↦ by
-    have φ_analytic : AnalyticAt ℂ φ (x z) := by
-      simpa [funext (x_eq z)] using (hφ _ _ (b_tri z) (by simp)).1
-    exact (φ_analytic.differentiableAt.comp _ (by fun_prop)).comp_mdifferentiableAt
-      z.mdifferentiable_coe
+  -- periodicity and holomorphy along the complexified transvection
+  obtain ⟨f_per, f_hol⟩ :=
+    periodic_and_mdifferentiable_transvection iso t_eq t_fix h b x_eq
+      (fun z ↦ φ_eq _ _ (b_tri z))
+      (fun z ↦ (congr_arg φ (funext (x_eq z))).trans (φ_eq _ _ (b_tri z)))
+      fun z ↦ (hφ _ _ (b_tri z) (by simp)).1
   -- the Schwarz lemma with the bound `C * e ^ 2`
   rw [← f_I, exp_add, ← mul_assoc]
   exact norm_I_le_of_periodic f_per f_hol f_zero f_bdd

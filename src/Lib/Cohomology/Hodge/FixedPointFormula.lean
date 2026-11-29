@@ -90,6 +90,17 @@ the map `k ⊕ M → k` (so `k[ε] → k`) and `New.Variety.structureMap` the st
 `k`-algebra.
 -/
 
+open CategoryTheory in
+/-- In a separated target, the coincidences of two natural transformations at a point after
+base change are cut out by an ideal of its coefficient ring. -/
+lemma IsSeparatedFunctor.exists_ideal_coincidence {k : Type} [CommRing k]
+    {W X : CommAlg k ⥤ Type 1} [IsSeparatedFunctor X] (u c : W ⟶ X)
+    {A : CommAlg k} (x : W.obj A) :
+    ∃ J : Ideal A, ∀ (B : CommAlg k) (φ : A ⟶ B),
+      u.app B (W.map φ x) = c.app B (W.map φ x) ↔ J ≤ RingHom.ker φ.hom := by
+  simpa only [u.naturality_apply, c.naturality_apply] using
+    (IsSeparatedFunctor.exists_ideal A (u.app A x) (c.app A x))
+
 section IsolatedCoincidences
 
 open CategoryTheory Ideal CommAlgCat Algebra TrivSqZeroExt Matrix Set SqZeroExt NatTrans DualNumber
@@ -112,6 +123,17 @@ def IsCoincidenceSet (u c : W ⟶ X) (s : Finset (W.obj (CommAlgCat.of k k))) : 
   ∀ K : CommAlg k, IsField K → ∀ x : W.obj K, c.app K x = u.app K x →
     ∃ w ∈ s, x = W.map structureMap w
 
+/-- If all dual-number points cut out by `I` are constant, Nakayama gives a `b` nonzero at `ζ`
+that multiplies its kernel into `I`. Thus the two ideals agree locally at `ζ`. -/
+private lemma exists_mem_colon_of_const_tangents (a : EtaleChart d W) {I : Ideal a.coordRing}
+    (ζ : a.coordRing →ₐ[k] k) (hζ : I ≤ RingHom.ker ζ)
+    (h_const : ∀ p : a.coordRing →ₐ[k] k[ε], I ≤ RingHom.ker p →
+      W.map (ofHom p) a.point = W.map (SqZeroExt.fst ≫ structureMap) (W.map (ofHom p) a.point)) :
+    ∃ b ∈ I.colon (RingHom.ker ζ), ζ b ≠ 0 := by
+  refine exists_mem_colon_of_tangent (k := k) rfl hζ fun p _ hp r ↦ ?_
+  exact congrArg TrivSqZeroExt.snd
+    (ConcreteCategory.congr_hom (a.eq_comp_of_map_point_eq _ (h_const p hp)) r)
+
 /-- Let `k` be algebraically closed, `X` separated (`IsSeparatedFunctor X`) and `u c : W ⟶ X` two
 maps. Suppose that every `k[ε]`-valued coincidence of `u` and `c` is constant (`h_red`) and that
 finitely many charts `a i` of `W`, affine opens with `d` étale coordinates, contain all
@@ -126,12 +148,7 @@ lemma exists_isCoincidenceSet (u c : W ⟶ X) [IsAlgClosed k] [hX : IsSeparatedF
   -- In each chart the coincidences are cut out by an ideal `J i`. Choose a rational point on each
   -- of its finitely many components; as the coincidences have no nonzero tangent vectors
   -- (`h_red`), a component is that point.
-  have h_ideal (i : ι) : ∃ J : Ideal (a i).coordRing, ∀ (B : CommAlg k) (φ : (a i).coordRing ⟶ B),
-      c.app B (W.map φ (a i).point) = u.app B (W.map φ (a i).point) ↔ J ≤ RingHom.ker φ.hom := by
-    simpa [← naturality_apply] using
-      hX.exists_ideal (a i).coordRing (c.app (a i).coordRing (a i).point)
-        (u.app (a i).coordRing (a i).point)
-  choose J hJ using h_ideal
+  choose J hJ using fun i : ι ↦ IsSeparatedFunctor.exists_ideal_coincidence c u (a i).point
   have h_point ⦃i : ι⦄ ⦃p : Ideal (a i).coordRing⦄ (hp : p ∈ (J i).minimalPrimes) :
       ∃ o : (a i).coordRing →ₐ[k] k, p ≤ RingHom.ker o :=
         nullstellensatz_exists_le_ker hp.isPrime.ne_top
@@ -157,18 +174,9 @@ lemma exists_isCoincidenceSet (u c : W ⟶ X) [IsAlgClosed k] [hX : IsSeparatedF
     have : IsDomain K := hK.isDomain
     have : (RingHom.ker φ.hom).IsPrime := RingHom.ker_isPrime φ.hom
     obtain ⟨p, hp, hp_ker⟩ := exists_minimalPrimes_le ((hJ i K φ).mp hx)
-    -- A tangent vector at the point `o hp` that kills `J i` is a coincidence, hence constant: its
-    -- `ε`-coordinates vanish.
-    have h_tangent : ∀ v : (a i).coordRing →ₐ[k] k[ε], (∀ r : (a i).coordRing, (v r).fst = o hp r) →
-        J i ≤ RingHom.ker v → ∀ r : (a i).coordRing, (v r).snd = 0 := by
-      rintro v - hv_ker r
-      have h_const : ofHom v = ofHom v ≫ SqZeroExt.fst ≫ structureMap :=
-        (a i).eq_comp_of_map_point_eq _ (h_red _ ((hJ i _ (ofHom v)).mpr hv_ker))
-      have h_const_r : v r = algebraMap k k[ε] (v r).fst := ConcreteCategory.congr_hom h_const r
-      rw [h_const_r, algebraMap_eq_inl', snd_inl]
-    -- So by Nakayama some `b` with `o hp b ≠ 0` multiplies the ideal of that point into `J i`.
-    obtain ⟨b, hb, hb_ne⟩ : ∃ b ∈ (J i).colon (RingHom.ker (o hp)), o hp b ≠ 0 :=
-      exists_mem_colon_of_tangent (k := k) rfl (hp.le.trans (ho hp)) h_tangent
+    -- Constant tangents make the chart ideal agree locally with the ideal of the point.
+    obtain ⟨b, hb, hb_ne⟩ := exists_mem_colon_of_const_tangents (a i) (o hp)
+      (hp.le.trans (ho hp)) fun v hv ↦ h_red _ ((hJ i _ (ofHom v)).mpr hv)
     -- Since `b ∉ p`, that ideal lies in `p`, so `φ` factors through the point.
     have h_ker : RingHom.ker (o hp) ≤ p := fun r hr ↦
       (hp.isPrime.mem_or_mem (hp.le (Submodule.mem_colon.mp hb r hr))).resolve_left
@@ -488,18 +496,8 @@ lemma ker_le_of_cuts_out_coincidences {u c : W ⟶ X} {s : Finset (W.obj (of k k
       I ≤ ker α.hom ↔ c.app C (W.map α a.point) = u.app C (W.map α a.point)) :
     ker ζ.hom ≤ I := by
   obtain ⟨h_red, h_coin, h_field⟩ := hs
-  -- Nakayama: a tangent vector that kills `I` is a coincidence, hence constant, so `I` generates
-  -- `ker ζ` near `ζ`.
-  have h_tangent : ∀ p : a.coordRing →ₐ[k] DualNumber k, (∀ r : a.coordRing, (p r).fst = ζ r) →
-      I ≤ ker p → ∀ r : a.coordRing, (p r).snd = 0 := by
-    rintro p - hp r
-    have h_const : ofHom p = ofHom p ≫ SqZeroExt.fst ≫ structureMap :=
-      a.eq_comp_of_map_point_eq _ (h_red _ ((h_cut (ofHom p)).mp hp))
-    have h_const_r : p r = algebraMap k (DualNumber k) (p r).fst :=
-      ConcreteCategory.congr_hom h_const r
-    rw [h_const_r, algebraMap_eq_inl', snd_inl]
-  obtain ⟨b, hb_colon, hb_ne⟩ : ∃ b ∈ I.colon (ker ζ.hom), ζ b ≠ 0 :=
-    exists_mem_colon_of_tangent (k := k) rfl ((h_cut ζ).mpr (h_coin _ hw)) h_tangent
+  obtain ⟨b, hb_colon, hb_ne⟩ := exists_mem_colon_of_const_tangents a ζ.hom
+    ((h_cut ζ).mpr (h_coin _ hw)) fun p hp ↦ h_red _ ((h_cut (ofHom p)).mp hp)
   -- A field point `κ` that kills the colon ideal is a coincidence in the chart `a`, so it comes
   -- from `ζ`, against `ζ b ≠ 0`. Hence the colon ideal is `⊤`.
   have colon_top : (I.colon (ker ζ.hom)).map (𝟙 a.coordRing :).hom = ⊤ := by

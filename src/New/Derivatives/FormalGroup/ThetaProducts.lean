@@ -66,11 +66,11 @@ open MvPolynomial
       (∏ x : X, c x ^ D x) • MvPolynomial.X () ^ D.degree := by
     simp only [linSubst, aeval_monomial]
     simp [prod_fintype, smul_pow, prod_smul, prod_pow_eq_pow_sum, degree_eq_sum]
-  have h_chain : jet ℂ_[p] (monomial D 1) (g.subst (linearSeries c)) =
-      jet ℂ_[p] (linSubst (fun _ : Unit ↦ c) (monomial D 1)) g :=
+  have h_chain : jetPairing (monomial D 1) (g.subst (linearSeries c)) =
+      jetPairing (linSubst (fun _ : Unit ↦ c) (monomial D 1)) g :=
     jet_subst_linearSeries (fun _ : Unit ↦ c) (monomial D 1) g
-  rw [h_monomial, X_pow_eq_monomial, map_smul, LinearMap.smul_apply, jet_monomial,
-    jet_monomial] at h_chain
+  rw [h_monomial, X_pow_eq_monomial, map_smul, LinearMap.smul_apply, jetPairing_monomial,
+    jetPairing_monomial] at h_chain
   rw [eq_div_iff (Finset.prod_ne_zero_iff.2 fun x _ ↦ mod_cast factorial_ne_zero (D x)), mul_comm]
   simpa [prod_fintype, PowerSeries.coeff] using h_chain
 
@@ -189,7 +189,9 @@ lemma norm_conj_pow_sub_partner_le {P : Parameters} {s p : ℕ} [Fact p.Prime] [
     ‖ιₚ (conj (Φ τ y)) ^ p ^ e - ιₚ (Φ (P.partner s p e τ) y)‖ ≤ ‖ιₚ (piPrime P.d p)‖ := by
   -- Write `y = α / N` with `N` prime to `p`, use the congruence for `conj α`, and cancel the unit
   -- `N ^ p ^ e ≡ N`.
-  obtain ⟨N, α, hN, hα⟩ : ∃ (N : ℕ) (α : 𝓞 (P.E s)), p.Coprime N ∧ N * y = α := hy.exists_mul_eq
+  obtain ⟨N, hN, h_integral⟩ := isIntegralAbove_iff_exists_coprime_denominator.mp hy
+  let α : 𝓞 (P.E s) := ⟨(N : P.E s) * y, h_integral⟩
+  have hα : N * y = (α : P.E s) := rfl
   let a : valRingCp p := ⟨ιₚ (conj (Φ τ y)), hy.norm_conj_le_one _⟩
   let b : valRingCp p := ⟨ιₚ (Φ (P.partner s p e τ) y), hy.norm_le_one (ιₚ.comp _)⟩
   have h_int : piPrimeInt P.d ∣ (N * a) ^ p ^ e - N * b := by

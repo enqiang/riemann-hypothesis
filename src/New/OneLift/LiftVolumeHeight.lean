@@ -103,7 +103,7 @@ lemma _root_.New.LevelPlaces.LevelForm.normSqAt_nonneg {E r n : Type} [Field E] 
   rw [normSqAt, classSum]
   exact finsum_nonneg fun _ ↦ smul_nonneg (by positivity) (weylNormSq_nonneg _)
 
-/-- Let `E` be a CM field with a CM type and Weil data, and `O` a descent pair over `E`: the datum
+/-- Let `E` be a CM field with a CM type, and `O` a descent pair over `E`: the datum
 of a lift from a hermitian space `W` with basis indexed by `r` to the standard space `V` with basis
 indexed by `n`. For `φ ≠ 0` in `O.FormV`, the algebraic forms on `V` of the weight and level of `O`,
 the squared norm `φ.normSqAt σ` is positive at every automorphism `σ` of `ℂ`. -/
@@ -111,13 +111,11 @@ lemma _root_.New.LevelPlaces.LevelForm.normSqAt_pos {E r n : Type} [Field E] [CM
     [Fintype r] [DecidableEq r] [Fintype n] [DecidableEq n] {O : DescentPair E r n}
     {φ : O.FormV} (hφ : φ ≠ 0) (σ : ℂ ≃+* ℂ) :
     0 < φ.normSqAt σ := by
-  obtain ⟨c, hc⟩ : ∃ c : StdClasses (levelOf O.placeAt
-    (descentResidueLevel O.toLevelPlaces O.incl)),
-      φ c.out ≠ 0 := by
-    by_contra! h
-    exact hφ (levelSpace_ext_doubleCosets Quot.out_eq h)
-  exact classSum_pos (c := c) (by simp)
-    (weylGramOver_posDef.re_dotProduct_pos (by simpa [funext_iff] using hc : σ ∘ φ c.out ≠ 0))
+  have h_inner : 0 < ‖σ (inner ℂ φ φ)‖ :=
+    norm_pos_iff.2 ((map_ne_zero σ).2 (inner_self_ne_zero.2 hφ))
+  -- Cauchy–Schwarz bounds this positive quantity by a product of two square roots.
+  exact Real.sqrt_pos.1
+    (pos_of_mul_pos_left (h_inner.trans_le (norm_map_inner_le φ φ σ)) (Real.sqrt_nonneg _))
 
 /-- A nonzero form `φ` in the space `O.FormV` of forms on `V` of a descent pair `O` over the CM
 field `E` can be scaled to valuation `0` at a place `ι` (an embedding `ι.ιₚ` of `ℂ` into `ℂ_[l]`):
@@ -140,28 +138,14 @@ lemma _root_.New.DescentPair.exists_smul_mem_integralForms_maximal {E r n : Type
   have hx : 0 < ‖ι.ιₚ (φ (s x.1) x.2)‖ := lt_of_lt_of_le (by simpa using hx₁) (h_max x₁)
   have hx_ne : φ (s x.1) x.2 ≠ 0 := by simpa using hx
   have h_smul (c : ℂ) (ψ : O.FormV) (g : Gf E n) : (c • ψ) g = c • ψ g := rfl
-  refine ⟨(φ (s x.1) x.2)⁻¹, inv_ne_zero hx_ne, fun g ↦ ?_, fun α hα ↦ ?_⟩
-  · -- Write `g = γ (s q) k` with `γ` rational and `k` in the level; the gauge is that at `s q`.
-    let q : StdClasses K := DoubleCoset.mk _ _ g
-    let ψ : O.FormV := (φ (s x.1) x.2)⁻¹ • φ
-    obtain ⟨_, ⟨γ, rfl⟩, k, hk, hg⟩ :
-        ∃ γ' ∈ (stdSpace E n).Γf, ∃ k ∈ K, g = γ' * s q * k :=
-      (DoubleCoset.eq ..).1 (hs_mk q)
-    have h_char : ‖ι.ιₚ (O.levelChar ⟨k, hk⟩)‖ = 1 :=
-      (ι.ιₚ.isOfFinOrder (LevelPlaces.isOfFinOrder_level_char _)).norm_eq_one
-    have h_bound (i : WeylIndex n O.columnCount) : ‖ι.ιₚ (ψ (s q) i)‖ ≤ 1 := by
-      simpa [ψ, h_smul, ← div_eq_inv_mul] using (div_le_one hx).2 (h_max (q, i))
-    have h_value : ψ g =
-        O.levelChar ⟨k, hk⟩ • (stdSpace E n).weightRep O.columnCount O.detExp γ (ψ (s q)) := by
-      rw [hg]
-      exact levelSpace_smoothFormRep_apply ψ.property γ (s q) ⟨k, hk⟩
-    calc weylGauge O.columnCount O.detExp g (ψ g)
-      _ = weylGauge O.columnCount O.detExp (s q) (ψ (s q)) := by
-        rw [h_value, weylGauge_smul, h_char, one_mul, hg,
-          weylGauge_mul_of_mem_integralAbove _ (stdLevel_le_localLevel (levelOf_le_stdLevel hk)),
-            weylGauge_embFin]
-      _ ≤ 1 := (weylGauge_le_one_iff _ (hs_int q)).2 h_bound
-  · simpa [h_smul, hx_ne] using (weylGauge_le_one_iff _ (hs_int x.1)).1 (hα (s x.1)) x.2
+  have h_rep (ψ : O.FormV) : ψ ∈ integralForms ι ↔
+      ∀ q i, ‖ι.ιₚ (ψ (s q) i)‖ ≤ 1 :=
+    weylGauge_le_one_iff_forall_rep LevelPlaces.isOfFinOrder_level_char hs_mk hs_int
+      ⟨ψ.val, ψ.property⟩
+  refine ⟨(φ (s x.1) x.2)⁻¹, inv_ne_zero hx_ne, (h_rep _).2 ?_, fun α hα ↦ ?_⟩
+  · intro q i
+    simpa [h_smul, ← div_eq_inv_mul] using (div_le_one hx).2 (h_max (q, i))
+  · simpa [h_smul, hx_ne] using (h_rep _).1 hα x.1 x.2
 
 section Operator
 
@@ -730,8 +714,8 @@ weight `κ = D.weight σ`, of `D.jetSize κ = log κ! + κ log (M / Ω)`, the si
 order `κ`, less the prime sum `D.primeSum κ σ` that measures its divisibility. -/
 lemma heightLe_liftDeterminant_ratio {θ : PrimePadicIso → D.MFoldTwist} (hθ : D.IsRegularFamily θ)
     (j : D.LiftIndex) :
-    HeightLe (D.targetDim * (D.k * (D.logB * D.denominatorBudget - D.directionAmount)))
-      fun ι : PrimePadicIso ↦ D.liftDeterminant 1 j / D.liftDeterminant (θ ι) j := by
+    HeightLe (fun ι : PrimePadicIso ↦ D.liftDeterminant 1 j / D.liftDeterminant (θ ι) j)
+      (D.targetDim * (D.k * (D.logB * D.denominatorBudget - D.directionAmount))) := by
   -- The ratio is `det (pr U_ξ) / det (pr U_1)` times the `d`-th power of the inverse ratio of
   -- Hecke values.
   obtain ⟨β, hβ_sum, hβ_denom⟩ : ∃ β : ℕ → ℝ, D.IsDenominatorBound θ j β :=
@@ -754,8 +738,8 @@ lemma heightLe_liftDeterminant_ratio {θ : PrimePadicIso → D.MFoldTwist} (hθ 
     hU.norm_padic_det_liftCompression_le ((θ ι).powTwist j) ι (hθ.coprime ι)
       (hβ_denom ι).clearsProjection
   -- Take `Δ 1` as the denominator; its conjugates and the norms of `Δ ξ` at `ι` bound the height.
-  have h_height : HeightLe (d * (3 * A) + d * (D.r * D.denominatorBudget))
-      fun ι : PrimePadicIso ↦ Δ ((θ ι).powTwist j) / Δ 1 := by
+  have h_height : HeightLe (fun ι : PrimePadicIso ↦ Δ ((θ ι).powTwist j) / Δ 1)
+      (d * (3 * A) + d * (D.r * D.denominatorBudget)) := by
     refine .of_mul_le (e := fun l : ℕ ↦ d * (D.r * β l)) (hΔ_ne 1) h_arch (fun ι ↦ ?_)
       fun T hT ↦ ?_
     · simpa only [mul_div_cancel₀ _ (hΔ_ne 1)] using h_padic ι
